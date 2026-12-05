@@ -223,6 +223,10 @@
   .rule-editor .re-label { font-size: 12px; color: var(--secondary); margin-bottom: 6px; font-weight: 500; }
   .ce-pick { width: 100%; border: 1px solid var(--sep); border-radius: 10px; padding: 9px 12px; font-family: inherit; font-size: 15px; background: var(--card); color: var(--ink); margin-bottom: 10px; -webkit-appearance: none; appearance: none;
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%238e8e93' stroke-width='1.8' stroke-linecap='round'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 12px center; padding-right: 32px; }
+  .part-link { font-size: 11px; color: var(--secondary); margin-left: 4px; white-space: nowrap; }
+  .part-row { cursor: pointer; }
+  .part-row .rule-desc { flex: 1; }
+  .part-row .chev { color: var(--secondary); font-size: 15px; }
   .re-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
   .re-chips .chip { font-size: 13px; padding: 6px 12px; }
   .rule-editor input[type="text"] {
@@ -459,6 +463,15 @@
     </div>
     <div class="scroll">
       <div id="methodList"></div>
+      <div class="section-label">チャージの素材</div>
+      <div class="card">
+        <div id="partList"></div>
+        <button class="add-rule-btn" id="addPartBtn">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          素材を追加
+        </button>
+      </div>
+      <div class="form-hint">「JALカード→ANA Pay 0.5%」のようなチャージの段を、ここでまとめて管理します。支払い方法の編集画面で選ぶと取り込まれ、ここで率を直すと、取り込んだすべての支払いに反映されます。</div>
       <div class="section-label">換算設定</div>
       <div class="card">
         <div class="form-row">
@@ -524,10 +537,11 @@
         <div id="chargeList"></div>
         <div class="rule-editor" id="chargeEditor" style="display:none;">
           <div id="cePickWrap">
-            <div class="re-label">登録済みから選ぶ</div>
+            <div class="re-label">素材から選ぶ</div>
             <select id="cePick" class="ce-pick"></select>
           </div>
-          <div class="re-label">ルート名</div>
+          <div id="ceManual">
+          <div class="re-label">名前</div>
           <input type="text" id="ceLabel" placeholder="例: JALカード→ANA Pay" />
           <div class="re-label">単位</div>
           <div class="segment" id="ceUnitSeg">
@@ -544,6 +558,8 @@
             <input type="tel" inputmode="decimal" id="ceRate" placeholder="0.5" />
             <span class="suffix">%</span>
           </div>
+          <div class="form-hint" style="padding:0 0 10px">新しく入力したものは、素材にも登録されます。</div>
+          </div>
           <div class="re-actions">
             <button class="re-cancel" id="ceCancelBtn">やめる</button>
             <button class="re-add" id="ceAddBtn">追加</button>
@@ -554,7 +570,7 @@
           チャージステップを追加
         </button>
       </div>
-      <div class="form-hint">チャージで貯まる分を段ごとに登録すると、支払い時の還元に合算されます。チャージの仕方が何通りかあるときは「＋ ルート」で別のルートを作ると、比較画面でルートごとに並びます。チャージ手数料や、ポイント交換で目減りする分は「− 引かれる」で登録すると差し引かれます。例: JALカード→ANA Pay 0.5%（マイルなら価値2円）＋ ANA Pay→Suica 0.5%。条件ボーナスは支払い時の還元にだけ効きます。</div>
+      <div class="form-hint">チャージで貯まる分を段ごとに登録すると、支払い時の還元に合算されます。段は「支払い方法」画面の「チャージの素材」から選んで取り込みます。チャージの仕方が何通りかあるときは「＋ ルート」で別のルートを作ると、比較画面でルートごとに並びます。チャージ手数料や、ポイント交換で目減りする分は「− 引かれる」で登録すると差し引かれます。例: JALカード→ANA Pay 0.5%（マイルなら価値2円）＋ ANA Pay→Suica 0.5%。条件ボーナスは支払い時の還元にだけ効きます。</div>
 
       <div class="section-label">条件ボーナス</div>
       <div class="card">
@@ -623,6 +639,22 @@
   <input class="sh-field fee-note" data-kind="d" placeholder="条件メモ（任意）例：月3回まで無料" autocomplete="off" autocorrect="off" spellcheck="false" />
   <button class="sh-btn" id="feeSave">保存</button>
 </div>
+<div class="sh" id="partSheet">
+  <div class="sh-head"><h2 id="partTitle">チャージの素材</h2><button class="sh-x" id="partSheetX">✕</button></div>
+  <input class="sh-field" id="ptLabel" placeholder="例：JALカード→ANA Pay" autocomplete="off" autocorrect="off" spellcheck="false" />
+  <div class="segment" id="ptUnitSeg">
+    <button type="button" data-unit="pt" class="on">ポイント（1円）</button>
+    <button type="button" data-unit="mile">マイル（設定値）</button>
+  </div>
+  <div class="segment" id="ptSignSeg">
+    <button type="button" data-sign="1" class="on">＋ 貯まる</button>
+    <button type="button" data-sign="-1">− 引かれる</button>
+  </div>
+  <div class="re-rate-row"><input type="tel" inputmode="decimal" id="ptRate" class="sh-field" style="margin:0" placeholder="還元率 例: 0.5" /><span class="suffix">%</span></div>
+  <div class="mx-hint" id="ptUsed"></div>
+  <button class="sh-btn" id="ptSave">保存</button>
+  <button class="sh-del" id="ptDel" style="display:none;">この素材を削除</button>
+</div>
 <div class="sh" id="atmCardSheet">
   <div class="sh-head"><h2 id="acTitle">キャッシュカード</h2><button class="sh-x" id="acSheetX">✕</button></div>
   <input class="sh-field" id="acName" placeholder="例：住信SBIネット銀行" autocomplete="off" autocorrect="off" spellcheck="false" />
@@ -679,7 +711,7 @@
   }
 
   // ---------- バージョン ----------
-  const APP_VERSION = '1.18.0';
+  const APP_VERSION = '1.19.0';
   function renderVersionLabel() {
     const el = document.getElementById('versionLabel');
     if (el) el.textContent = 'v' + APP_VERSION;
@@ -1042,7 +1074,7 @@
       row.className = 'rule-row';
       row.innerHTML = `
         <span class="rule-tag">${esc(c.label || 'チャージ')}</span>
-        <span class="rule-desc${neg ? ' neg' : ''}">${neg ? '−' : '＋'}${trimPct(Math.abs(c.rate))}%${unitNote}</span>`;
+        <span class="rule-desc${neg ? ' neg' : ''}">${neg ? '−' : '＋'}${trimPct(Math.abs(c.rate))}%${unitNote}${c.pid && chargeParts.some((x) => x.id === c.pid) ? '<span class="part-link">素材</span>' : ''}</span>`;
       const delBtn = document.createElement('button');
       delBtn.className = 'rule-del';
       delBtn.textContent = '✕';
@@ -1060,24 +1092,18 @@
     setCeUnit('pt');
     setCeSign(1);
     updateCeAddState();
-    state.cePicked = null;
-    state.knownSteps = knownChargeSteps();
-    $('#cePickWrap').style.display = state.knownSteps.length ? 'block' : 'none';
-    $('#cePick').innerHTML = '<option value="">新しく入力する</option>'
-      + state.knownSteps.map((c, i) => `<option value="${i}">${esc(stepLabel(c))}</option>`).join('');
-    if (!state.knownSteps.length) setTimeout(() => $('#ceLabel').focus(), 60);
+    const parts = sortedParts();
+    $('#cePickWrap').style.display = parts.length ? 'block' : 'none';
+    $('#cePick').innerHTML = parts.map((c) => `<option value="${c.id}">${esc(stepLabel(c))}</option>`).join('')
+      + '<option value="">＋ 新しく入力する</option>';
+    $('#cePick').value = parts.length ? parts[0].id : '';
+    syncCePick();
+    if (!parts.length) setTimeout(() => $('#ceLabel').focus(), 60);
   }
-  // ほかの決済（と編集中のルート）に登録済みのチャージ段。名前・率・単位が同じものは1つにまとめる
-  function knownChargeSteps() {
-    const seen = new Map();
-    const add = (c) => {
-      if (!c || !c.rate) return;
-      const key = [(c.label || '').trim(), c.rate, !!c.mile, c.value == null ? '' : c.value].join('|');
-      if (!seen.has(key)) seen.set(key, { label: (c.label || '').trim(), rate: c.rate, mile: !!c.mile, ...(c.value != null && c.value !== '' ? { value: c.value } : {}) });
-    };
-    state.methods.forEach((m) => getRoutes(m).forEach((rt) => (rt.steps || []).forEach(add)));
-    state.draftRoutes.forEach((rt) => rt.steps.forEach(add));
-    return [...seen.values()].sort((a, b) => a.label.localeCompare(b.label, 'ja'));
+  function syncCePick() {
+    const picked = !!$('#cePick').value;
+    $('#ceManual').style.display = picked ? 'none' : 'block';
+    if (picked) $('#ceAddBtn').disabled = false; else updateCeAddState();
   }
   function stepLabel(c) {
     return `${c.label || 'チャージ'}　${c.rate < 0 ? '−' : '＋'}${trimPct(Math.abs(c.rate))}%${c.mile ? '（マイル）' : ''}`;
@@ -1168,7 +1194,7 @@
     if (id === 'atmView') renderAtm();
     if (id === 'compareView' || id === 'shopsView' || id === 'atmView') { try { localStorage.setItem(TAB_KEY, id); } catch (e) {} }
     if (id === 'compareView') { renderCompare(); renderMonthMemo(); }
-    if (id === 'methodsView') renderMethods();
+    if (id === 'methodsView') { renderMethods(); renderParts(); }
   }
 
   // ---------- 保存/削除 ----------
@@ -1253,6 +1279,7 @@
       settings: { mileValue: localStorage.getItem(MILE_KEY), monthMemo: loadMonthMemo() },
       shopTable: shopData,
       atmTable: atmData,
+      chargeParts: chargeParts,
     };
     if (await bkSave('どれ払い', JSON.stringify(data, null, 2)) === 'ok') window.bkNudgeMark && bkNudgeMark();
   }
@@ -1274,7 +1301,13 @@
       }
       if (data.shopTable && Array.isArray(data.shopTable.shops)) mergeShopTable(data.shopTable);
       if (data.atmTable && Array.isArray(data.atmTable.cards)) mergeAtmTable(data.atmTable);
+      if (Array.isArray(data.chargeParts)) {
+        const byId = new Map(chargeParts.map((x) => [x.id, x]));
+        for (const it of data.chargeParts) { const l = byId.get(it.id); if (!l) chargeParts.push(it); else if ((it.updatedAt || 0) > (l.updatedAt || 0)) Object.assign(l, it); }
+        partsSeeded = true; saveParts();
+      }
       await loadAll();
+      renderParts();
       renderMethods();
       uiToast('取り込みました');
     } catch (e) {
@@ -1329,15 +1362,111 @@
     state.draftRoutes.splice(state.routeIdx, 1); selectRoute(0); renderDraftCharges();
   });
   $('#ceCancelBtn').addEventListener('click', hideChargeEditor);
-  $('#cePick').addEventListener('change', () => {
-    const c = state.knownSteps[+$('#cePick').value];
-    state.cePicked = c || null;
-    if (!c) { $('#ceLabel').value = ''; $('#ceRate').value = ''; setCeUnit('pt'); setCeSign(1); updateCeAddState(); return; }
-    $('#ceLabel').value = c.label;
-    $('#ceRate').value = String(Math.abs(c.rate));
-    setCeUnit(c.mile ? 'mile' : 'pt');
-    setCeSign(c.rate < 0 ? -1 : 1);
-    updateCeAddState();
+  $('#cePick').addEventListener('change', () => { syncCePick(); if (!$('#cePick').value) setTimeout(() => $('#ceLabel').focus(), 60); });
+
+  // ---------- チャージの素材 ----------
+  // localStorage に { parts: [{ id, label, rate, mile, value?, updatedAt }] }。支払いのチャージ段は pid で素材につながる
+  const PARTS_KEY = 'doreharai.chargeParts';
+  let chargeParts = [];
+  let partsSeeded = false;
+  try { const d = JSON.parse(localStorage.getItem(PARTS_KEY)); if (d && Array.isArray(d.parts)) { chargeParts = d.parts; partsSeeded = true; } } catch (e) {}
+  function saveParts() { try { localStorage.setItem(PARTS_KEY, JSON.stringify({ parts: chargeParts })); } catch (e) {} }
+  function sortedParts() { return [...chargeParts].sort((a, b) => (a.label || '').localeCompare(b.label || '', 'ja')); }
+  function stepFromPart(p) {
+    const st = { pid: p.id, label: p.label, rate: p.rate, mile: !!p.mile };
+    if (p.value != null && p.value !== '') st.value = p.value;
+    return st;
+  }
+  function methodSteps(m) {
+    const out = (m.chargeSteps || []).slice();
+    (m.chargeRoutes || []).forEach((rt) => (rt.steps || []).forEach((c) => out.push(c)));
+    return out;
+  }
+  // 以前に登録していたチャージ段から、最初の1回だけ素材を作ってつなぐ
+  async function seedParts() {
+    if (partsSeeded) return;
+    const keyOf = (c) => [(c.label || '').trim(), c.rate, !!c.mile, c.value == null ? '' : c.value].join('|');
+    const byKey = new Map();
+    for (const m of state.methods) {
+      let changed = false;
+      for (const c of methodSteps(m)) {
+        if (!c || !c.rate) continue;
+        const k = keyOf(c);
+        if (!byKey.has(k)) {
+          const p = { id: uid(), label: (c.label || '').trim(), rate: c.rate, mile: !!c.mile, updatedAt: Date.now() };
+          if (c.value != null && c.value !== '') p.value = c.value;
+          byKey.set(k, p);
+        }
+        if (!c.pid) { c.pid = byKey.get(k).id; changed = true; }
+      }
+      if (changed) await put('methods', m);
+    }
+    chargeParts = [...byKey.values()];
+    partsSeeded = true;
+    saveParts();
+  }
+  // 素材を直したら、つながっているすべての支払いの段を書きかえる
+  async function syncPartToMethods(p, remove) {
+    for (const m of state.methods) {
+      let changed = false;
+      for (const c of methodSteps(m)) {
+        if (c.pid !== p.id) continue;
+        if (remove) delete c.pid;
+        else { c.label = p.label; c.rate = p.rate; c.mile = !!p.mile; if (p.value != null && p.value !== '') c.value = p.value; else delete c.value; }
+        changed = true;
+      }
+      if (changed) { m.updatedAt = Date.now(); await put('methods', m); }
+    }
+  }
+  function partUsers(id) { return state.methods.filter((m) => methodSteps(m).some((c) => c.pid === id)).map((m) => m.name); }
+  function renderParts() {
+    const el = $('#partList');
+    const parts = sortedParts();
+    el.innerHTML = parts.map((p) => {
+      const n = partUsers(p.id).length;
+      return `<div class="rule-row part-row" data-part="${p.id}"><span class="rule-tag">${esc(p.label || 'チャージ')}</span><span class="rule-desc${p.rate < 0 ? ' neg' : ''}">${p.rate < 0 ? '−' : '＋'}${trimPct(Math.abs(p.rate))}%${p.mile ? '（マイル）' : ''}<span class="part-link">${n ? n + '件で使用' : '未使用'}</span></span><span class="chev">›</span></div>`;
+    }).join('');
+  }
+  let partEdit = null, ptUnit = 'pt', ptSign = 1;
+  function setPtUnit(u) { ptUnit = u; [...$('#ptUnitSeg').children].forEach((b) => b.classList.toggle('on', b.dataset.unit === u)); }
+  function setPtSign(v) { ptSign = v; [...$('#ptSignSeg').children].forEach((b) => b.classList.toggle('on', Number(b.dataset.sign) === v)); }
+  function openPartSheet(id) {
+    const p = id ? chargeParts.find((x) => x.id === id) : null;
+    partEdit = p ? p.id : null;
+    $('#partTitle').textContent = p ? '素材を編集' : '素材を追加';
+    $('#ptLabel').value = p ? p.label : '';
+    $('#ptRate').value = p ? String(Math.abs(p.rate)) : '';
+    setPtUnit(p && p.mile ? 'mile' : 'pt');
+    setPtSign(p && p.rate < 0 ? -1 : 1);
+    const users = p ? partUsers(p.id) : [];
+    $('#ptUsed').textContent = users.length ? `使っている支払い：${users.join('、')}` : '';
+    $('#ptDel').style.display = p ? 'block' : 'none';
+    openSh('#partSheet');
+  }
+  $('#partList').addEventListener('click', (e) => { const r = e.target.closest('[data-part]'); if (r) openPartSheet(r.dataset.part); });
+  $('#addPartBtn').addEventListener('click', () => openPartSheet(null));
+  $('#partSheetX').addEventListener('click', closeSh);
+  $('#ptUnitSeg').addEventListener('click', (e) => { const b = e.target.closest('[data-unit]'); if (b) setPtUnit(b.dataset.unit); });
+  $('#ptSignSeg').addEventListener('click', (e) => { const b = e.target.closest('[data-sign]'); if (b) setPtSign(Number(b.dataset.sign)); });
+  $('#ptSave').addEventListener('click', async () => {
+    let rate = parseFloat(String($('#ptRate').value).replace(/[−ー－]/g, '-'));
+    if (isNaN(rate) || rate === 0) { uiToast('還元率を入れてください'); return; }
+    rate = Math.abs(rate) * (ptSign === -1 || rate < 0 ? -1 : 1);
+    const label = $('#ptLabel').value.trim();
+    let p = partEdit ? chargeParts.find((x) => x.id === partEdit) : null;
+    if (p) Object.assign(p, { label, rate, mile: ptUnit === 'mile', updatedAt: Date.now() });
+    else { p = { id: uid(), label, rate, mile: ptUnit === 'mile', updatedAt: Date.now() }; chargeParts.push(p); }
+    saveParts();
+    if (partEdit) await syncPartToMethods(p, false);
+    closeSh(); renderParts(); renderMethods();
+  });
+  $('#ptDel').addEventListener('click', async () => {
+    const p = chargeParts.find((x) => x.id === partEdit); if (!p) return;
+    const n = partUsers(p.id).length;
+    if (!(await uiAsk(n ? `「${p.label || 'チャージ'}」を素材から消しますか？取り込んだ${n}件の支払いには、いまの内容のまま残ります。` : `「${p.label || 'チャージ'}」を消しますか？`, '消す'))) return;
+    chargeParts = chargeParts.filter((x) => x.id !== p.id); saveParts();
+    await syncPartToMethods(p, true);
+    closeSh(); renderParts();
   });
   $('#ceRate').addEventListener('input', updateCeAddState);
   $('#ceUnitSeg').addEventListener('click', (e) => {
@@ -1346,15 +1475,22 @@
   });
   $('#ceSignSeg').addEventListener('click', (e) => { const b = e.target.closest('[data-sign]'); if (b) setCeSign(Number(b.dataset.sign)); });
   $('#ceAddBtn').addEventListener('click', () => {
+    const pid = $('#cePick').value;
+    if (pid) {
+      const part = chargeParts.find((x) => x.id === pid); if (!part) return;
+      state.draftCharges.push(stepFromPart(part));
+      renderRouteTabs(); renderDraftCharges(); hideChargeEditor(); return;
+    }
     let rate = parseFloat(String($('#ceRate').value).replace(/[−ー－]/g, '-'));
     if (isNaN(rate)) return;
     // 「−」を選んだときはマイナスで保存（入力欄にマイナスを打っていてもそのまま）
     rate = Math.abs(rate) * (state.ceSign === -1 || rate < 0 ? -1 : 1);
     if (rate === 0) return;
-    const step = { label: $('#ceLabel').value.trim(), rate, mile: state.ceUnit === 'mile' };
-    const pk = state.cePicked;   // 選んだものをそのまま使うときは、価値の上書きも引き継ぐ
-    if (pk && pk.value != null && pk.label === step.label && pk.rate === rate && pk.mile === step.mile) step.value = pk.value;
-    state.draftCharges.push(step);
+    const label = $('#ceLabel').value.trim(), mile = state.ceUnit === 'mile';
+    // 新しく入力したものは素材にも登録（同じ内容の素材があればそれにつなぐ）
+    let part = chargeParts.find((x) => x.label === label && x.rate === rate && x.mile === mile && (x.value == null || x.value === ''));
+    if (!part) { part = { id: uid(), label, rate, mile, updatedAt: Date.now() }; chargeParts.push(part); saveParts(); }
+    state.draftCharges.push(stepFromPart(part));
     renderRouteTabs();
     renderDraftCharges();
     hideChargeEditor();
@@ -1685,6 +1821,7 @@
     setupViewportTracking();
     await openDB();
     await loadAll();
+    await seedParts();
     renderCompare();
     renderMonthMemo();
     renderVersionLabel();
