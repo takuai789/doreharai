@@ -137,6 +137,14 @@
   }
   .rank-card.top .rank-num { background: var(--green); color: #fff; }
   .rank-main { flex: 1; min-width: 0; }
+  .rank-route { font-size: 12px; font-weight: 600; color: var(--blue); margin-top: 1px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .route-tabs { display: flex; gap: 6px; flex-wrap: wrap; padding: 12px 14px 4px; }
+  .route-tab { border: 1px solid rgba(60,60,67,0.18); background: none; border-radius: 999px; padding: 6px 12px; font: inherit; font-size: 13px; font-weight: 600; color: var(--ink, #1c1c1e); cursor: pointer; }
+  .route-tab.on { background: var(--blue); border-color: var(--blue); color: #fff; }
+  .route-tab.add { color: var(--blue); border-style: dashed; }
+  .route-name-row { display: flex; gap: 8px; align-items: center; padding: 6px 14px 8px; }
+  .route-name-row input { flex: 1; min-width: 0; border: 0; border-bottom: 1px solid rgba(60,60,67,0.18); background: none; font: inherit; font-size: 15px; padding: 6px 0; outline: none; }
+  .route-del { border: 0; background: none; color: #FF3B30; font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; white-space: nowrap; }
   .rank-name { font-size: 16px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .rank-badges { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
   .badge {
@@ -506,6 +514,11 @@
 
       <div class="section-label">チャージルート（任意）</div>
       <div class="card">
+        <div class="route-tabs" id="routeTabs"></div>
+        <div class="route-name-row" id="routeNameRow">
+          <input type="text" id="routeName" placeholder="ルートの名前（例: JALカード経由）" />
+          <button type="button" class="route-del" id="routeDelBtn">このルートを消す</button>
+        </div>
         <div id="chargeList"></div>
         <div class="rule-editor" id="chargeEditor" style="display:none;">
           <div class="re-label">ルート名</div>
@@ -535,7 +548,7 @@
           チャージステップを追加
         </button>
       </div>
-      <div class="form-hint">チャージで貯まる分を段ごとに登録すると、支払い時の還元に合算されます。チャージ手数料や、ポイント交換で目減りする分は「− 引かれる」で登録すると差し引かれます。例: JALカード→ANA Pay 0.5%（マイルなら価値2円）＋ ANA Pay→Suica 0.5%。条件ボーナスは支払い時の還元にだけ効きます。</div>
+      <div class="form-hint">チャージで貯まる分を段ごとに登録すると、支払い時の還元に合算されます。チャージの仕方が何通りかあるときは「＋ ルート」で別のルートを作ると、比較画面でルートごとに並びます。チャージ手数料や、ポイント交換で目減りする分は「− 引かれる」で登録すると差し引かれます。例: JALカード→ANA Pay 0.5%（マイルなら価値2円）＋ ANA Pay→Suica 0.5%。条件ボーナスは支払い時の還元にだけ効きます。</div>
 
       <div class="section-label">条件ボーナス</div>
       <div class="card">
@@ -660,7 +673,7 @@
   }
 
   // ---------- バージョン ----------
-  const APP_VERSION = '1.16.0';
+  const APP_VERSION = '1.17.0';
   function renderVersionLabel() {
     const el = document.getElementById('versionLabel');
     if (el) el.textContent = 'v' + APP_VERSION;
@@ -674,7 +687,8 @@
     amount: null,
     editingId: null,   // null = 新規
     draftRules: [],    // 編集中のルール
-    draftCharges: [],  // 編集中のチャージステップ
+    draftCharges: [],  // 編集中のチャージステップ（いま選んでいるルートの段）
+    draftRoutes: [], routeIdx: 0,  // 編集中のチャージルート
     reMode: 'add',
     fUnit: 'pt',
     ceUnit: 'pt',
@@ -762,9 +776,15 @@
     return c.mile ? getMileValue() : 1;
   }
 
+  // チャージルート：複数持てる（chargeRoutes）。以前の1ルートだけの記録（chargeSteps）も読める
+  function getRoutes(m) {
+    if (Array.isArray(m.chargeRoutes) && m.chargeRoutes.length) return m.chargeRoutes;
+    return (m.chargeSteps || []).length ? [{ id: 'r0', name: '', steps: m.chargeSteps }] : [];
+  }
+
   // ---------- 計算 ----------
   // set系: マッチした中で最大の率を基本率の代わりに採用 → add系: マッチ分を加算
-  function evaluate(method, tags) {
+  function evaluate(method, tags, route) {
     const rules = method.rules || [];
     const matched = rules.filter((r) => tags.has(r.tag));
     const sets = matched.filter((r) => r.mode === 'set');
@@ -778,7 +798,7 @@
     const rate = base + adds.reduce((s, r) => s + r.rate, 0);
     const value = methodValue(method);
     // チャージルート: 各段の 率×価値 を無条件で合算（条件ボーナスは支払い段のみに効く）
-    const charges = method.chargeSteps || [];
+    const charges = route ? (route.steps || []) : [];
     const chargeEff = charges.reduce((s, c) => s + (c.rate || 0) * chargeStepValue(c), 0);
     return {
       rate,                             // 支払い段の表面還元率(%)
@@ -845,12 +865,18 @@
       return;
     }
 
-    const rows = state.methods.map((m) => ({ m, ev: evaluate(m, state.activeTags) }));
+    // ルートが2つ以上ある支払い方法は、ルートごとに1行ずつ並べる
+    const rows = [];
+    for (const m of state.methods) {
+      const routes = getRoutes(m);
+      if (routes.length <= 1) rows.push({ m, ev: evaluate(m, state.activeTags, routes[0]), route: routes.length > 1 ? routes[0] : null });
+      else routes.forEach((rt, k) => rows.push({ m, ev: evaluate(m, state.activeTags, rt), route: { ...rt, name: rt.name || `ルート${k + 1}` } }));
+    }
     rows.sort((a, b) => b.ev.effRate - a.ev.effRate || (a.m.order ?? 0) - (b.m.order ?? 0));
 
     listEl.innerHTML = '';
     const topEff = rows.length ? rows[0].ev.effRate : 0;
-    rows.forEach(({ m, ev }, i) => {
+    rows.forEach(({ m, ev, route }, i) => {
       const card = document.createElement('div');
       card.className = 'rank-card' + (i === 0 ? ' top' : '');
 
@@ -884,7 +910,7 @@
       card.innerHTML = `
         <div class="rank-num">${i + 1}</div>
         <div class="rank-main">
-          <div class="rank-name">${esc(m.name)}</div>
+          <div class="rank-name">${esc(m.name)}</div>${route ? `<div class="rank-route">${esc(route.name)}</div>` : ''}
           <div class="rank-badges">${badges}${valueNote}${chargeBadges}${memoNote}</div>
         </div>
         <div class="rank-right">
@@ -925,9 +951,10 @@
       const row = document.createElement('div');
       row.className = 'list-row';
       const ruleCount = (m.rules || []).length;
-      const chargeCount = (m.chargeSteps || []).length;
+      const routes = getRoutes(m);
       const subParts = [unitLabel(m)];
-      if (chargeCount) subParts.push(`チャージ ${chargeCount}段`);
+      if (routes.length > 1) subParts.push(`チャージルート ${routes.length}つ`);
+      else if (routes.length) subParts.push(`チャージ ${routes[0].steps.length}段`);
       if (ruleCount) subParts.push(`条件 ${ruleCount}件`);
       if (m.memo) subParts.push(m.memo);
       row.innerHTML = `
@@ -971,7 +998,9 @@
     $('#fValue').value = m && m.value != null && m.value !== '' ? String(m.value) : '';
     $('#fMemo').value = m && m.memo ? m.memo : '';
     state.draftRules = m ? (m.rules || []).map((r) => ({ ...r })) : [];
-    state.draftCharges = m ? (m.chargeSteps || []).map((c) => ({ ...c })) : [];
+    state.draftRoutes = (m ? getRoutes(m) : []).map((rt) => ({ id: rt.id || uid(), name: rt.name || '', steps: (rt.steps || []).map((c) => ({ ...c })) }));
+    if (!state.draftRoutes.length) state.draftRoutes.push({ id: uid(), name: '', steps: [] });
+    selectRoute(0);
     $('#deleteMethodBtn').style.display = m ? 'block' : 'none';
     hideRuleEditor();
     hideChargeEditor();
@@ -979,6 +1008,21 @@
     renderDraftCharges();
     showView('editView');
     if (!m) setTimeout(() => $('#fName').focus(), 60);
+  }
+
+  function selectRoute(i) {
+    state.routeIdx = i;
+    state.draftCharges = state.draftRoutes[i].steps;   // 段の追加・削除はいま選んでいるルートに対して行う
+    $('#routeName').value = state.draftRoutes[i].name;
+    renderRouteTabs();
+  }
+  function renderRouteTabs() {
+    const many = state.draftRoutes.length > 1;
+    const tabs = $('#routeTabs');
+    tabs.innerHTML = state.draftRoutes.map((rt, i) => `<button type="button" class="route-tab${i === state.routeIdx ? ' on' : ''}" data-i="${i}">${esc(rt.name || `ルート${i + 1}`)}</button>`).join('')
+      + '<button type="button" class="route-tab add" data-add="1">＋ ルート</button>';
+    $('#routeNameRow').style.display = many || state.draftRoutes[0].name || state.draftRoutes[0].steps.length ? 'flex' : 'none';
+    $('#routeDelBtn').style.display = many ? 'block' : 'none';
   }
 
   function renderDraftCharges() {
@@ -996,7 +1040,7 @@
       const delBtn = document.createElement('button');
       delBtn.className = 'rule-del';
       delBtn.textContent = '✕';
-      delBtn.addEventListener('click', () => { state.draftCharges.splice(i, 1); renderDraftCharges(); });
+      delBtn.addEventListener('click', () => { state.draftCharges.splice(i, 1); renderDraftCharges(); renderRouteTabs(); });
       row.appendChild(delBtn);
       el.appendChild(row);
     });
@@ -1117,7 +1161,9 @@
       unit: state.fUnit || 'pt',
       value,
       rules: state.draftRules,
-      chargeSteps: state.draftCharges,
+      // 段のあるルートだけ残す。chargeSteps は以前の版との互換のため1つめのルートを入れておく
+      chargeRoutes: state.draftRoutes.filter((rt) => rt.steps.length).map((rt, i) => ({ id: rt.id, name: rt.name.trim() || `ルート${i + 1}`, steps: rt.steps })),
+      chargeSteps: (state.draftRoutes.find((rt) => rt.steps.length) || { steps: [] }).steps,
       memo: $('#fMemo').value.trim(),
       order: existing && existing.order != null ? existing.order : state.methods.length,
       createdAt: existing ? (existing.createdAt || Date.now()) : Date.now(),
@@ -1240,6 +1286,22 @@
   });
 
   $('#showChargeEditorBtn').addEventListener('click', showChargeEditor);
+  $('#routeTabs').addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    hideChargeEditor();
+    if (b.dataset.add) { state.draftRoutes.push({ id: uid(), name: '', steps: [] }); selectRoute(state.draftRoutes.length - 1); renderDraftCharges(); $('#routeNameRow').style.display = 'flex'; setTimeout(() => $('#routeName').focus(), 60); return; }
+    selectRoute(+b.dataset.i); renderDraftCharges();
+  });
+  $('#routeName').addEventListener('input', () => {
+    state.draftRoutes[state.routeIdx].name = $('#routeName').value;
+    const t = $('#routeTabs').querySelector(`[data-i="${state.routeIdx}"]`); if (t) t.textContent = $('#routeName').value || `ルート${state.routeIdx + 1}`;
+  });
+  $('#routeDelBtn').addEventListener('click', async () => {
+    if (state.draftRoutes.length < 2) return;
+    const rt = state.draftRoutes[state.routeIdx];
+    if (rt.steps.length && !(await uiAsk(`「${rt.name || `ルート${state.routeIdx + 1}`}」を消しますか？`, '消す'))) return;
+    state.draftRoutes.splice(state.routeIdx, 1); selectRoute(0); renderDraftCharges();
+  });
   $('#ceCancelBtn').addEventListener('click', hideChargeEditor);
   $('#ceRate').addEventListener('input', updateCeAddState);
   $('#ceUnitSeg').addEventListener('click', (e) => {
@@ -1254,6 +1316,7 @@
     rate = Math.abs(rate) * (state.ceSign === -1 || rate < 0 ? -1 : 1);
     if (rate === 0) return;
     state.draftCharges.push({ label: $('#ceLabel').value.trim(), rate, mile: state.ceUnit === 'mile' });
+    renderRouteTabs();
     renderDraftCharges();
     hideChargeEditor();
   });
