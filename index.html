@@ -156,6 +156,7 @@
   .rank-right { text-align: right; flex-shrink: 0; }
   .rank-rate { font-size: 20px; font-weight: 700; color: var(--green); white-space: nowrap; }
   .rank-card:not(.top) .rank-rate { color: var(--ink); }
+  .rank-rate .lo, .l-rate .lo { font-size: .7em; font-weight: 600; opacity: .7; }
   .rank-sub { font-size: 12px; color: var(--secondary); margin-top: 1px; white-space: nowrap; }
   .rank-diff {
     font-size: 12px; font-weight: 600; margin-top: 3px; white-space: nowrap;
@@ -517,9 +518,12 @@
         <div class="form-row">
           <label>基本還元率</label>
           <input type="tel" inputmode="decimal" id="fRate" placeholder="1.0" />
+          <span class="suffix">〜</span>
+          <input type="tel" inputmode="decimal" id="fRateMax" placeholder="上限（任意）" />
           <span class="suffix">%</span>
         </div>
       </div>
+      <div class="form-hint">「0.5〜1.0%」のように幅があるときは、右に上限を入れます。比較の順位は上限（うまくいった場合）で決まります。</div>
 
       <div class="section-label">還元の単位</div>
       <div class="card">
@@ -739,7 +743,7 @@
   }
 
   // ---------- バージョン ----------
-  const APP_VERSION = '1.21.0';
+  const APP_VERSION = '1.22.0';
   function renderVersionLabel() {
     const el = document.getElementById('versionLabel');
     if (el) el.textContent = 'v' + APP_VERSION;
@@ -883,20 +887,25 @@
     const matched = rules.filter((r) => tags.has(r.tag));
     const sets = matched.filter((r) => r.mode === 'set');
     const adds = matched.filter((r) => r.mode === 'add');
-    let base = method.baseRate || 0;
+    const lo = method.baseRate || 0;
+    const hi = rateMax(method);
+    let base = hi;
     let usedSet = null;
     if (sets.length) {
       usedSet = sets.reduce((a, b) => (b.rate > a.rate ? b : a));
       base = usedSet.rate;
     }
-    const rate = base + adds.reduce((s, r) => s + r.rate, 0);
+    const addSum = adds.reduce((s, r) => s + r.rate, 0);
+    const rate = base + addSum;
+    const rateLo = (usedSet ? base : lo) + addSum;   // 幅の下限（置換ボーナスが効いているときは幅なし）
     const value = methodValue(method);
     // チャージルート: 各段の 率×価値 を無条件で合算（条件ボーナスは支払い段のみに効く）
     const charges = route ? (route.steps || []) : [];
     const chargeEff = charges.reduce((s, c) => s + (c.rate || 0) * chargeStepValue(c), 0);
     return {
       rate,                             // 支払い段の表面還元率(%)
-      effRate: rate * value + chargeEff, // 実質還元率(% 円換算・チャージ込み)
+      effRate: rate * value + chargeEff, // 実質還元率(% 円換算・チャージ込み)。幅があるときは上限
+      effLo: rateLo * value + chargeEff,  // 幅の下限
       value,
       chargeEff,
       charges,
@@ -904,6 +913,15 @@
     };
   }
 
+  // 基本還元率の上限（未入力・下限以下なら幅なし）
+  function rateMax(m) {
+    const lo = m.baseRate || 0;
+    return m.baseRateMax != null && m.baseRateMax > lo ? m.baseRateMax : lo;
+  }
+  function fmtRange(lo, hi) {
+    if (Math.abs(hi - lo) < 0.005) return fmtRate(hi);
+    return `<span class="lo">${fmtRate(lo).replace('%', '')}〜</span>${fmtRate(hi)}`;
+  }
   function fmtRate(x) {
     const r = Math.round(x * 100) / 100;
     return (Number.isInteger(r) ? r.toFixed(1) : String(r)) + '%';
@@ -988,7 +1006,9 @@
 
       let sub, diffLine = '';
       if (state.amount != null) {
-        sub = fmtYen(state.amount * ev.effRate / 100);
+        sub = Math.round(state.amount * ev.effLo / 100) !== Math.round(state.amount * ev.effRate / 100)
+          ? `約${Math.round(state.amount * ev.effLo / 100).toLocaleString('ja-JP')}〜${Math.round(state.amount * ev.effRate / 100).toLocaleString('ja-JP')}円相当`
+          : fmtYen(state.amount * ev.effRate / 100);
         const diff = state.amount * (topEff - ev.effRate) / 100;
         if (i === 0) {
           diffLine = rows.length > 1 ? '<div class="rank-diff best">ベスト</div>' : '';
@@ -1008,7 +1028,7 @@
           <div class="rank-badges">${badges}${valueNote}${chargeBadges}${memoNote}</div>
         </div>
         <div class="rank-right">
-          <div class="rank-rate">${fmtRate(ev.effRate)}</div>
+          <div class="rank-rate">${fmtRange(ev.effLo, ev.effRate)}</div>
           <div class="rank-sub">${sub}</div>
           ${diffLine}
         </div>`;
@@ -1056,7 +1076,7 @@
           <div class="l-name">${esc(m.name)}</div>
           <div class="l-sub">${esc(subParts.join(' ・ '))}</div>
         </div>
-        <div class="l-rate">${fmtRate(m.baseRate || 0)}</div>`;
+        <div class="l-rate">${fmtRange(m.baseRate || 0, rateMax(m))}</div>`;
       const sorter = document.createElement('div');
       sorter.className = 'sorter';
       const up = document.createElement('button');
@@ -1088,6 +1108,7 @@
     $('#editTitle').textContent = m ? '編集' : '追加';
     $('#fName').value = m ? m.name : '';
     $('#fRate').value = m ? String(m.baseRate) : '';
+    $('#fRateMax').value = m && m.baseRateMax != null ? String(m.baseRateMax) : '';
     setFUnit(m && isMileMethod(m) ? 'mile' : 'pt');
     $('#fValue').value = m && m.value != null && m.value !== '' ? String(m.value) : '';
     $('#fMemo').value = m && m.memo ? m.memo : '';
@@ -1265,6 +1286,9 @@
     const rate = parseFloat($('#fRate').value);
     if (!name) { $('#fName').focus(); return; }
     if (isNaN(rate) || rate < 0) { $('#fRate').focus(); return; }
+    const maxRaw = $('#fRateMax').value.trim();
+    const rateMaxV = maxRaw === '' ? null : parseFloat(maxRaw);
+    if (rateMaxV != null && (isNaN(rateMaxV) || rateMaxV < rate)) { uiToast('上限は基本還元率以上にしてください'); $('#fRateMax').focus(); return; }
     const valueRaw = $('#fValue').value.trim();
     const value = valueRaw === '' ? null : (parseFloat(valueRaw) || 1);
     const existing = state.editingId ? state.methods.find((x) => x.id === state.editingId) : null;
@@ -1272,6 +1296,7 @@
       id: existing ? existing.id : uid(),
       name,
       baseRate: rate,
+      ...(rateMaxV != null && rateMaxV > rate ? { baseRateMax: rateMaxV } : {}),
       unit: state.fUnit || 'pt',
       value,
       rules: state.draftRules,
