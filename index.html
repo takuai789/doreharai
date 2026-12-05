@@ -225,6 +225,14 @@
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%238e8e93' stroke-width='1.8' stroke-linecap='round'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 12px center; padding-right: 32px; }
   .part-link { font-size: 11px; color: var(--secondary); margin-left: 4px; white-space: nowrap; }
   .part-row { cursor: pointer; }
+  .auto-route { display: flex; align-items: center; gap: 10px; padding: 11px 14px; border-bottom: 0.5px solid var(--sep); }
+  .auto-route:last-child { border-bottom: 0; }
+  .auto-route .ar-main { flex: 1; min-width: 0; }
+  .auto-route .ar-name { font-size: 14px; font-weight: 600; }
+  .auto-route .ar-sub { font-size: 12px; color: var(--secondary); margin-top: 2px; }
+  .auto-route.off .ar-main { opacity: .4; }
+  .auto-route .route-tab { flex-shrink: 0; padding: 5px 12px; }
+  .ar-empty { padding: 12px 14px; font-size: 13px; color: var(--secondary); }
   .pt-arrow { text-align: center; color: var(--secondary); font-size: 16px; margin: -4px 0 4px; }
   .pt-end .sh-field { margin-top: -2px; }
   .part-row .rule-desc { flex: 1; }
@@ -465,15 +473,15 @@
     </div>
     <div class="scroll">
       <div id="methodList"></div>
-      <div class="section-label">チャージの素材</div>
+      <div class="section-label">チャージのつながり</div>
       <div class="card">
         <div id="partList"></div>
         <button class="add-rule-btn" id="addPartBtn">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-          素材を追加
+          つながりを追加
         </button>
       </div>
-      <div class="form-hint">「JALカード→ANA Pay 0.5%」のようなチャージの段を、ここでまとめて管理します。支払い方法の編集画面で選ぶと取り込まれ、ここで率を直すと、取り込んだすべての支払いに反映されます。</div>
+      <div class="form-hint">「JALカード→ANA Pay 0.5%」のように、チャージの元と先を1本ずつ登録します。比較画面では、つながりをたどって支払い方法ごとのルートが自動で並びます（3段まで）。先は支払い方法の名前と同じにしてください。</div>
       <div class="section-label">換算設定</div>
       <div class="card">
         <div class="form-row">
@@ -529,8 +537,16 @@
       </div>
       <div class="form-hint">マイルを選ぶと、換算設定の「1マイルの価値」（初期2円）で自動換算されます。特定のカードだけ別評価したいときのみ、上書きに数値を入れてください。</div>
 
-      <div class="section-label">チャージルート（任意）</div>
+      <div class="section-label">チャージルート（自動）</div>
       <div class="card">
+        <div id="autoRouteList"></div>
+        <button class="add-rule-btn" id="addLinkBtn">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          この支払いへのつながりを追加
+        </button>
+      </div>
+      <div class="form-hint">「チャージのつながり」をたどって自動で出ます。使わないルートはボタンで「非表示」にすると比較画面に出なくなります。つながりの率を直すときは、「支払い方法」画面の「チャージのつながり」から。</div>
+      <div class="card" style="display:none">
         <div class="route-tabs" id="routeTabs"></div>
         <div class="route-name-row" id="routeNameRow">
           <input type="text" id="routeName" placeholder="ルートの名前（例: JALカード経由）" />
@@ -572,7 +588,7 @@
           チャージステップを追加
         </button>
       </div>
-      <div class="form-hint">チャージで貯まる分を段ごとに登録すると、支払い時の還元に合算されます。段は「支払い方法」画面の「チャージの素材」から選んで取り込みます。チャージの仕方が何通りかあるときは「＋ ルート」で別のルートを作ると、比較画面でルートごとに並びます。チャージ手数料や、ポイント交換で目減りする分は「− 引かれる」で登録すると差し引かれます。例: JALカード→ANA Pay 0.5%（マイルなら価値2円）＋ ANA Pay→Suica 0.5%。条件ボーナスは支払い時の還元にだけ効きます。</div>
+      <div class="form-hint" style="display:none">チャージで貯まる分を段ごとに登録すると、支払い時の還元に合算されます。段は「支払い方法」画面の「チャージの素材」から選んで取り込みます。チャージの仕方が何通りかあるときは「＋ ルート」で別のルートを作ると、比較画面でルートごとに並びます。チャージ手数料や、ポイント交換で目減りする分は「− 引かれる」で登録すると差し引かれます。例: JALカード→ANA Pay 0.5%（マイルなら価値2円）＋ ANA Pay→Suica 0.5%。条件ボーナスは支払い時の還元にだけ効きます。</div>
 
       <div class="section-label">条件ボーナス</div>
       <div class="card">
@@ -642,7 +658,7 @@
   <button class="sh-btn" id="feeSave">保存</button>
 </div>
 <div class="sh" id="partSheet">
-  <div class="sh-head"><h2 id="partTitle">チャージの素材</h2><button class="sh-x" id="partSheetX">✕</button></div>
+  <div class="sh-head"><h2 id="partTitle">チャージのつながり</h2><button class="sh-x" id="partSheetX">✕</button></div>
   <div class="pt-end">
     <div class="re-label">元（チャージに使うもの）</div>
     <select id="ptFrom" class="ce-pick"></select>
@@ -665,7 +681,7 @@
   <div class="re-rate-row"><input type="tel" inputmode="decimal" id="ptRate" class="sh-field" style="margin:0" placeholder="還元率 例: 0.5" /><span class="suffix">%</span></div>
   <div class="mx-hint" id="ptUsed"></div>
   <button class="sh-btn" id="ptSave">保存</button>
-  <button class="sh-del" id="ptDel" style="display:none;">この素材を削除</button>
+  <button class="sh-del" id="ptDel" style="display:none;">このつながりを削除</button>
 </div>
 <div class="sh" id="atmCardSheet">
   <div class="sh-head"><h2 id="acTitle">キャッシュカード</h2><button class="sh-x" id="acSheetX">✕</button></div>
@@ -723,7 +739,7 @@
   }
 
   // ---------- バージョン ----------
-  const APP_VERSION = '1.20.0';
+  const APP_VERSION = '1.21.0';
   function renderVersionLabel() {
     const el = document.getElementById('versionLabel');
     if (el) el.textContent = 'v' + APP_VERSION;
@@ -826,8 +842,36 @@
     return c.mile ? getMileValue() : 1;
   }
 
-  // チャージルート：複数持てる（chargeRoutes）。以前の1ルートだけの記録（chargeSteps）も読める
+  // ---------- チャージルート（つながりから自動） ----------
+  // 支払い方法の名前を「先」にもつつながりを、元へ向かって最大3段たどる。同じ所は2回通らない
+  const MAX_HOPS = 3;
+  function allRoutes(m, nameOverride) {
+    const target = (nameOverride != null ? nameOverride : m.name || '').trim();
+    const out = [{ id: 'd', name: '直接', steps: [] }];
+    if (!target) return out;
+    const walk = (node, path, seen) => {
+      if (path.length >= MAX_HOPS) return;
+      for (const p of chargeParts) {
+        if ((p.to || '').trim() !== node || !p.from || seen.has(p.from.trim())) continue;
+        const np = [p, ...path];
+        out.push({ id: np.map((x) => x.id).join('>'), name: [np[0].from, ...np.map((x) => x.to)].join(' → '), via: [np[0].from, ...np.slice(0, -1).map((x) => x.to)].join(' → ') + ' から', steps: np.map(stepFromPart) });
+        walk(p.from.trim(), np, new Set([...seen, p.from.trim()]));
+      }
+    };
+    walk(target, [], new Set([target]));
+    return out;
+  }
+  const HIDE_KEY = 'doreharai.hiddenRoutes';
+  let hiddenRoutes = {};
+  try { hiddenRoutes = JSON.parse(localStorage.getItem(HIDE_KEY)) || {}; } catch (e) {}
+  function saveHidden() { try { localStorage.setItem(HIDE_KEY, JSON.stringify(hiddenRoutes)); } catch (e) {} }
   function getRoutes(m) {
+    const hid = new Set(hiddenRoutes[m.id] || []);
+    const rs = allRoutes(m).filter((rt) => !hid.has(rt.id));
+    return rs.length ? rs : [allRoutes(m)[0]];
+  }
+  // 以前の版で支払いごとに組んでいたルート（データは残しておく）
+  function legacyRoutes(m) {
     if (Array.isArray(m.chargeRoutes) && m.chargeRoutes.length) return m.chargeRoutes;
     return (m.chargeSteps || []).length ? [{ id: 'r0', name: '', steps: m.chargeSteps }] : [];
   }
@@ -919,8 +963,8 @@
     const rows = [];
     for (const m of state.methods) {
       const routes = getRoutes(m);
-      if (routes.length <= 1) rows.push({ m, ev: evaluate(m, state.activeTags, routes[0]), route: routes.length > 1 ? routes[0] : null });
-      else routes.forEach((rt, k) => rows.push({ m, ev: evaluate(m, state.activeTags, rt), route: { ...rt, name: rt.name || `ルート${k + 1}` } }));
+      if (routes.length === 1 && routes[0].id === 'd') rows.push({ m, ev: evaluate(m, state.activeTags, null), route: null });
+      else routes.forEach((rt) => rows.push({ m, ev: evaluate(m, state.activeTags, rt), route: rt }));
     }
     rows.sort((a, b) => b.ev.effRate - a.ev.effRate || (a.m.order ?? 0) - (b.m.order ?? 0));
 
@@ -960,7 +1004,7 @@
       card.innerHTML = `
         <div class="rank-num">${i + 1}</div>
         <div class="rank-main">
-          <div class="rank-name">${esc(m.name)}</div>${route ? `<div class="rank-route">${esc(route.name)}</div>` : ''}
+          <div class="rank-name">${esc(m.name)}</div>${route ? `<div class="rank-route">${esc(route.via || route.name)}</div>` : ''}
           <div class="rank-badges">${badges}${valueNote}${chargeBadges}${memoNote}</div>
         </div>
         <div class="rank-right">
@@ -1003,8 +1047,8 @@
       const ruleCount = (m.rules || []).length;
       const routes = getRoutes(m);
       const subParts = [unitLabel(m)];
-      if (routes.length > 1) subParts.push(`チャージルート ${routes.length}つ`);
-      else if (routes.length) subParts.push(`チャージ ${routes[0].steps.length}段`);
+      const nPaths = routes.filter((rt) => rt.id !== 'd').length;
+      if (nPaths) subParts.push(`チャージルート ${nPaths}つ`);
       if (ruleCount) subParts.push(`条件 ${ruleCount}件`);
       if (m.memo) subParts.push(m.memo);
       row.innerHTML = `
@@ -1048,7 +1092,9 @@
     $('#fValue').value = m && m.value != null && m.value !== '' ? String(m.value) : '';
     $('#fMemo').value = m && m.memo ? m.memo : '';
     state.draftRules = m ? (m.rules || []).map((r) => ({ ...r })) : [];
-    state.draftRoutes = (m ? getRoutes(m) : []).map((rt) => ({ id: rt.id || uid(), name: rt.name || '', steps: (rt.steps || []).map((c) => ({ ...c })) }));
+    state.draftHidden = new Set(m ? (hiddenRoutes[m.id] || []) : []);
+    renderAutoRoutes();
+    state.draftRoutes = (m ? legacyRoutes(m) : []).map((rt) => ({ id: rt.id || uid(), name: rt.name || '', steps: (rt.steps || []).map((c) => ({ ...c })) }));
     if (!state.draftRoutes.length) state.draftRoutes.push({ id: uid(), name: '', steps: [] });
     selectRoute(0);
     $('#deleteMethodBtn').style.display = m ? 'block' : 'none';
@@ -1229,15 +1275,17 @@
       unit: state.fUnit || 'pt',
       value,
       rules: state.draftRules,
-      // 段のあるルートだけ残す。chargeSteps は以前の版との互換のため1つめのルートを入れておく
-      chargeRoutes: state.draftRoutes.filter((rt) => rt.steps.length).map((rt, i) => ({ id: rt.id, name: rt.name.trim() || `ルート${i + 1}`, steps: rt.steps })),
-      chargeSteps: (state.draftRoutes.find((rt) => rt.steps.length) || { steps: [] }).steps,
+      // 以前の版のルート（chargeRoutes / chargeSteps）は使わないが、そのまま残す
+      ...(existing && existing.chargeRoutes ? { chargeRoutes: existing.chargeRoutes } : {}),
+      ...(existing && existing.chargeSteps ? { chargeSteps: existing.chargeSteps } : {}),
       memo: $('#fMemo').value.trim(),
       order: existing && existing.order != null ? existing.order : state.methods.length,
       createdAt: existing ? (existing.createdAt || Date.now()) : Date.now(),
       updatedAt: Date.now(),
     };
     await put('methods', m);
+    if (state.draftHidden && state.draftHidden.size) hiddenRoutes[m.id] = [...state.draftHidden]; else delete hiddenRoutes[m.id];
+    saveHidden();
     await loadAll();
     showView('compareView');
   }
@@ -1296,6 +1344,7 @@
       shopTable: shopData,
       atmTable: atmData,
       chargeParts: chargeParts,
+      hiddenRoutes: hiddenRoutes,
     };
     if (await bkSave('どれ払い', JSON.stringify(data, null, 2)) === 'ok') window.bkNudgeMark && bkNudgeMark();
   }
@@ -1322,6 +1371,7 @@
         for (const it of data.chargeParts) { const l = byId.get(it.id); if (!l) chargeParts.push(it); else if ((it.updatedAt || 0) > (l.updatedAt || 0)) Object.assign(l, it); }
         partsSeeded = true; saveParts();
       }
+      if (data.hiddenRoutes && typeof data.hiddenRoutes === 'object') { Object.assign(hiddenRoutes, data.hiddenRoutes); saveHidden(); }
       await loadAll();
       renderParts();
       renderMethods();
@@ -1419,7 +1469,29 @@
     return out;
   }
   // 以前に登録していたチャージ段から、最初の1回だけ素材を作ってつなぐ
+  // つながり方式（v1.21）へ1回だけ：以前のルートの最後の段の「先」を、その支払いの名前にそろえる
+  function linkLegacyEnds() {
+    try { if (localStorage.getItem('doreharai.graphMigrated')) return; } catch (e) { return; }
+    const ends = new Map();   // 素材id → その素材で終わるルートを持つ支払いの名前
+    for (const m of state.methods) for (const rt of legacyRoutes(m)) {
+      const last = (rt.steps || [])[rt.steps.length - 1];
+      if (last && last.pid) { if (!ends.has(last.pid)) ends.set(last.pid, new Set()); ends.get(last.pid).add((m.name || '').trim()); }
+    }
+    let changed = false;
+    for (const [pid, names] of ends) {
+      const part = chargeParts.find((x) => x.id === pid);
+      if (!part || names.size !== 1) continue;
+      const name = [...names][0];
+      if (name && (part.to || '').trim() !== name) { part.to = name; part.label = `${part.from}→${name}`; part.updatedAt = Date.now(); changed = true; }
+    }
+    if (changed) saveParts();
+    try { localStorage.setItem('doreharai.graphMigrated', '1'); } catch (e) {}
+  }
   async function seedParts() {
+    await seedPartsInner();
+    linkLegacyEnds();
+  }
+  async function seedPartsInner() {
     if (partsSeeded) { migrateParts(); return; }
     const keyOf = (c) => [(c.label || '').trim(), c.rate, !!c.mile, c.value == null ? '' : c.value].join('|');
     const byKey = new Map();
@@ -1455,7 +1527,30 @@
       if (changed) { m.updatedAt = Date.now(); await put('methods', m); }
     }
   }
-  function partUsers(id) { return state.methods.filter((m) => methodSteps(m).some((c) => c.pid === id)).map((m) => m.name); }
+  function partUsers(id) { return state.methods.filter((m) => allRoutes(m).some((rt) => rt.steps.some((c) => c.pid === id))).map((m) => m.name); }
+  function renderAutoRoutes() {
+    const m = state.editingId ? state.methods.find((x) => x.id === state.editingId) : { id: '', name: '' };
+    const routes = allRoutes(m, $('#fName').value);
+    const el = $('#autoRouteList');
+    if (routes.length === 1) { el.innerHTML = '<div class="ar-empty">この支払いへのつながりはまだありません。</div>'; return; }
+    el.innerHTML = routes.map((rt) => {
+      const off = state.draftHidden.has(rt.id);
+      const add = rt.steps.reduce((s, c) => s + (c.rate || 0) * chargeStepValue(c), 0);
+      const sub = rt.id === 'd' ? 'チャージ分なし' : `チャージ分 ${add < 0 ? '−' : '＋'}${trimPct(Math.abs(add))}%`;
+      return `<div class="auto-route${off ? ' off' : ''}"><div class="ar-main"><div class="ar-name">${esc(rt.name)}</div><div class="ar-sub">${sub}</div></div><button type="button" class="route-tab${off ? '' : ' on'}" data-rt="${esc(rt.id)}">${off ? '非表示' : '表示中'}</button></div>`;
+    }).join('');
+  }
+  $('#autoRouteList').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-rt]'); if (!b) return;
+    const id = b.dataset.rt;
+    state.draftHidden.has(id) ? state.draftHidden.delete(id) : state.draftHidden.add(id);
+    renderAutoRoutes();
+  });
+  $('#fName').addEventListener('input', () => { if ($('#editView').classList.contains('active')) renderAutoRoutes(); });
+  $('#addLinkBtn').addEventListener('click', () => {
+    const name = $('#fName').value.trim();
+    openPartSheet(null, () => renderAutoRoutes(), { to: name });
+  });
   function renderParts() {
     const el = $('#partList');
     const parts = sortedParts();
@@ -1478,13 +1573,14 @@
   });
   function setPtUnit(u) { ptUnit = u; [...$('#ptUnitSeg').children].forEach((b) => b.classList.toggle('on', b.dataset.unit === u)); }
   function setPtSign(v) { ptSign = v; [...$('#ptSignSeg').children].forEach((b) => b.classList.toggle('on', Number(b.dataset.sign) === v)); }
-  function openPartSheet(id, cb) {
+  function openPartSheet(id, cb, preset) {
     const p = id ? chargeParts.find((x) => x.id === id) : null;
     partEdit = p ? p.id : null;
     partCb = cb || null;
-    $('#partTitle').textContent = p ? '素材を編集' : '素材を追加';
+    $('#partTitle').textContent = p ? 'つながりを編集' : 'つながりを追加';
     fillEnd('#ptFrom', '#ptFromNew', p && p.from);
-    fillEnd('#ptTo', '#ptToNew', p && p.to);
+    fillEnd('#ptTo', '#ptToNew', p ? p.to : preset && preset.to);
+    if (!p && preset && preset.to && $('#ptTo').value !== preset.to) { $('#ptTo').value = '__new'; $('#ptToNew').style.display = 'block'; $('#ptToNew').value = preset.to; }
     $('#ptRate').value = p ? String(Math.abs(p.rate)) : '';
     setPtUnit(p && p.mile ? 'mile' : 'pt');
     setPtSign(p && p.rate < 0 ? -1 : 1);
@@ -1513,16 +1609,18 @@
     saveParts();
     if (partEdit) await syncPartToMethods(p, false);
     const cb = partCb; partCb = null;
-    closeSh(); renderParts(); renderMethods();
+    closeSh(); renderParts(); renderMethods(); renderCompare();
+    if ($('#editView').classList.contains('active')) renderAutoRoutes();
     if (cb) cb(p);
   });
   $('#ptDel').addEventListener('click', async () => {
     const p = chargeParts.find((x) => x.id === partEdit); if (!p) return;
     const n = partUsers(p.id).length;
-    if (!(await uiAsk(n ? `「${p.label || 'チャージ'}」を素材から消しますか？取り込んだ${n}件の支払いには、いまの内容のまま残ります。` : `「${p.label || 'チャージ'}」を消しますか？`, '消す'))) return;
+    if (!(await uiAsk(n ? `「${p.label || 'チャージ'}」を消しますか？${n}件の支払い（${partUsers(p.id).join('、')}）のルートから外れます。` : `「${p.label || 'チャージ'}」を消しますか？`, '消す'))) return;
     chargeParts = chargeParts.filter((x) => x.id !== p.id); saveParts();
     await syncPartToMethods(p, true);
-    closeSh(); renderParts();
+    closeSh(); renderParts(); renderMethods();
+    if ($('#editView').classList.contains('active')) renderAutoRoutes();
   });
   $('#ceRate').addEventListener('input', updateCeAddState);
   $('#ceUnitSeg').addEventListener('click', (e) => {
