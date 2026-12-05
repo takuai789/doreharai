@@ -400,7 +400,7 @@
   <!-- ===== 比較（メイン） ===== -->
   <div id="compareView" class="view active">
     <div class="navbar">
-      <button class="icon-btn" id="toMethodsBtn" aria-label="支払い方法の管理">
+      <button class="icon-btn" id="toMethodsBtn" aria-label="支払い方法の管理" style="visibility:hidden">
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="3"/><line x1="2" y1="10" x2="22" y2="10"/></svg>
       </button>
       <span class="title">どれ払い</span>
@@ -462,19 +462,16 @@
   </div>
 
   <!-- ===== 支払い方法管理 ===== -->
-  <div id="methodsView" class="view">
+  <div id="linksView" class="view">
     <div class="navbar">
-      <button class="text-btn" id="methodsBackBtn">
-        <svg width="12" height="20" viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" style="margin-right:2px;"><polyline points="10 2 3 10 10 18"/></svg>戻る
-      </button>
-      <span class="title">支払い方法</span>
-      <button class="icon-btn" id="addMethodBtn" aria-label="追加">
+      <span style="width:36px;"></span>
+      <span class="title">チャージのつながり</span>
+      <button class="icon-btn" id="addPartTopBtn" aria-label="つながりを追加">
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
       </button>
     </div>
     <div class="scroll">
-      <div id="methodList"></div>
-      <div class="section-label">チャージのつながり</div>
+      <div class="section-label">つながり</div>
       <div class="card">
         <div id="partList"></div>
         <button class="add-rule-btn" id="addPartBtn">
@@ -483,6 +480,19 @@
         </button>
       </div>
       <div class="form-hint">「JALカード→ANA Pay」のように、チャージの元と先を1本ずつ登録します。元が登録済みの支払い方法なら、その基本還元率をそのまま使えます（チャージだと率が変わるときは個別に入れます）。比較画面では、つながりをたどって支払い方法ごとのルートが自動で並びます（3段まで）。先は支払い方法の名前と同じにしてください。</div>
+    </div>
+  </div>
+
+  <div id="methodsView" class="view">
+    <div class="navbar">
+      <button class="text-btn" id="methodsBackBtn" style="visibility:hidden">戻る</button>
+      <span class="title">支払い方法</span>
+      <button class="icon-btn" id="addMethodBtn" aria-label="追加">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+      </button>
+    </div>
+    <div class="scroll">
+      <div id="methodList"></div>
       <div class="section-label">換算設定</div>
       <div class="card">
         <div class="form-row">
@@ -635,6 +645,8 @@
 
   <nav class="tabbar" id="tabbar">
     <button data-tab="compareView" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="3"/><line x1="2" y1="10" x2="22" y2="10"/></svg>どれで払う</button>
+    <button data-tab="methodsView"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="9" y1="6" x2="20" y2="6"/><line x1="9" y1="12" x2="20" y2="12"/><line x1="9" y1="18" x2="20" y2="18"/><circle cx="4.5" cy="6" r="1.2"/><circle cx="4.5" cy="12" r="1.2"/><circle cx="4.5" cy="18" r="1.2"/></svg>支払い方法</button>
+    <button data-tab="linksView"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg>つながり</button>
     <button data-tab="shopsView"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l1.5-5h15L21 9"/><path d="M4 9v11h16V9"/><path d="M3 9h18M9 20v-6h6v6"/></svg>お店の対応表</button>
     <button data-tab="atmView"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="16" height="18" rx="2"/><rect x="7" y="6" width="10" height="5" rx="1"/><path d="M8 15h8M10 18h4"/></svg>ATM手数料</button>
   </nav>
@@ -752,7 +764,7 @@
   }
 
   // ---------- バージョン ----------
-  const APP_VERSION = '1.23.0';
+  const APP_VERSION = '1.24.0';
   function renderVersionLabel() {
     const el = document.getElementById('versionLabel');
     if (el) el.textContent = 'v' + APP_VERSION;
@@ -1281,14 +1293,16 @@
   // ---------- View切替 ----------
   function showView(id) {
     document.querySelectorAll('.view').forEach((v) => v.classList.toggle('active', v.id === id));
-    document.body.classList.toggle('subview', id === 'methodsView' || id === 'editView');
+    document.body.classList.toggle('subview', id === 'editView');
     document.querySelectorAll('#tabbar [data-tab]').forEach((b) => b.classList.toggle('on', b.dataset.tab === id));
     if (id === 'shopsView') renderShops();
     if (id === 'atmView') renderAtm();
-    if (id === 'compareView' || id === 'shopsView' || id === 'atmView') { try { localStorage.setItem(TAB_KEY, id); } catch (e) {} }
+    if (MAIN_TABS.includes(id)) { state.lastTab = id; try { localStorage.setItem(TAB_KEY, id); } catch (e) {} }
     if (id === 'compareView') { renderCompare(); renderMonthMemo(); }
-    if (id === 'methodsView') { renderMethods(); renderParts(); }
+    if (id === 'methodsView') renderMethods();
+    if (id === 'linksView') renderParts();
   }
+  const MAIN_TABS = ['compareView', 'methodsView', 'linksView', 'shopsView', 'atmView'];
 
   // ---------- 保存/削除 ----------
   async function saveMethod() {
@@ -1322,7 +1336,7 @@
     if (state.draftHidden && state.draftHidden.size) hiddenRoutes[m.id] = [...state.draftHidden]; else delete hiddenRoutes[m.id];
     saveHidden();
     await loadAll();
-    showView('compareView');
+    showView(state.lastTab || 'compareView');
   }
 
   async function deleteMethod() {
@@ -1330,7 +1344,7 @@
     if (!(await uiAsk('この支払い方法を削除しますか？', '削除する'))) return;
     await del('methods', state.editingId);
     await loadAll();
-    showView('methodsView');
+    showView(state.lastTab || 'methodsView');
   }
 
 
@@ -1420,7 +1434,8 @@
   $('#toMethodsBtn').addEventListener('click', () => showView('methodsView'));
   $('#methodsBackBtn').addEventListener('click', () => showView('compareView'));
   $('#addMethodBtn').addEventListener('click', () => openEdit(null));
-  $('#editCancelBtn').addEventListener('click', () => showView(state.editingId ? 'methodsView' : 'compareView'));
+  $('#editCancelBtn').addEventListener('click', () => showView(state.lastTab || 'compareView'));
+  $('#addPartTopBtn').addEventListener('click', () => openPartSheet(null));
   $('#editSaveBtn').addEventListener('click', saveMethod);
   $('#deleteMethodBtn').addEventListener('click', deleteMethod);
   $('#showRuleEditorBtn').addEventListener('click', showRuleEditor);
@@ -2063,7 +2078,7 @@
     renderMonthMemo();
     renderVersionLabel();
     let lastTab = 'compareView'; try { lastTab = localStorage.getItem(TAB_KEY) || 'compareView'; } catch (e) {}
-    if (lastTab === 'shopsView' || lastTab === 'atmView') showView(lastTab);
+    if (lastTab !== 'compareView' && MAIN_TABS.includes(lastTab)) showView(lastTab);
   })();
 
   // ---------- visualViewport（キーボード対策） ----------
