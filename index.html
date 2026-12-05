@@ -482,7 +482,7 @@
           つながりを追加
         </button>
       </div>
-      <div class="form-hint">「JALカード→ANA Pay 0.5%」のように、チャージの元と先を1本ずつ登録します。比較画面では、つながりをたどって支払い方法ごとのルートが自動で並びます（3段まで）。先は支払い方法の名前と同じにしてください。</div>
+      <div class="form-hint">「JALカード→ANA Pay」のように、チャージの元と先を1本ずつ登録します。元が登録済みの支払い方法なら、その基本還元率をそのまま使えます（チャージだと率が変わるときは個別に入れます）。比較画面では、つながりをたどって支払い方法ごとのルートが自動で並びます（3段まで）。先は支払い方法の名前と同じにしてください。</div>
       <div class="section-label">換算設定</div>
       <div class="card">
         <div class="form-row">
@@ -674,6 +674,14 @@
     <select id="ptTo" class="ce-pick"></select>
     <input class="sh-field" id="ptToNew" placeholder="例：ANA Pay" autocomplete="off" autocorrect="off" spellcheck="false" style="display:none" />
   </div>
+  <div id="ptSrcWrap">
+    <div class="segment" id="ptSrcSeg">
+      <button type="button" data-src="1" class="on">元の還元率を使う</button>
+      <button type="button" data-src="0">個別に入れる</button>
+    </div>
+    <div class="mx-hint" id="ptSrcHint" style="margin:-4px 0 10px"></div>
+  </div>
+  <div id="ptOwn">
   <div class="segment" id="ptUnitSeg">
     <button type="button" data-unit="pt" class="on">ポイント（1円）</button>
     <button type="button" data-unit="mile">マイル（設定値）</button>
@@ -683,6 +691,7 @@
     <button type="button" data-sign="-1">− 引かれる</button>
   </div>
   <div class="re-rate-row"><input type="tel" inputmode="decimal" id="ptRate" class="sh-field" style="margin:0" placeholder="還元率 例: 0.5" /><span class="suffix">%</span></div>
+  </div>
   <div class="mx-hint" id="ptUsed"></div>
   <button class="sh-btn" id="ptSave">保存</button>
   <button class="sh-del" id="ptDel" style="display:none;">このつながりを削除</button>
@@ -743,7 +752,7 @@
   }
 
   // ---------- バージョン ----------
-  const APP_VERSION = '1.22.0';
+  const APP_VERSION = '1.23.0';
   function renderVersionLabel() {
     const el = document.getElementById('versionLabel');
     if (el) el.textContent = 'v' + APP_VERSION;
@@ -902,10 +911,11 @@
     // チャージルート: 各段の 率×価値 を無条件で合算（条件ボーナスは支払い段のみに効く）
     const charges = route ? (route.steps || []) : [];
     const chargeEff = charges.reduce((s, c) => s + (c.rate || 0) * chargeStepValue(c), 0);
+    const chargeEffLo = charges.reduce((s, c) => s + (c.rateLo != null ? c.rateLo : (c.rate || 0)) * chargeStepValue(c), 0);
     return {
       rate,                             // 支払い段の表面還元率(%)
       effRate: rate * value + chargeEff, // 実質還元率(% 円換算・チャージ込み)。幅があるときは上限
-      effLo: rateLo * value + chargeEff,  // 幅の下限
+      effLo: rateLo * value + chargeEffLo,  // 幅の下限
       value,
       chargeEff,
       charges,
@@ -1483,10 +1493,24 @@
   }
   function saveParts() { try { localStorage.setItem(PARTS_KEY, JSON.stringify({ parts: chargeParts })); } catch (e) {} }
   function sortedParts() { return [...chargeParts].sort((a, b) => (a.label || '').localeCompare(b.label || '', 'ja')); }
+  // 元が登録済みの支払い方法なら、その基本還元率（幅・単位・価値も）をそのまま使える
+  function srcMethod(p) { const n = (p.from || '').trim(); return n ? state.methods.find((m) => (m.name || '').trim() === n) : null; }
   function stepFromPart(p) {
+    const src = p.useSrc ? srcMethod(p) : null;
+    if (p.useSrc) {
+      if (!src) return { pid: p.id, label: p.label, rate: 0, mile: false, missing: true };
+      return { pid: p.id, label: p.label, rate: rateMax(src), rateLo: src.baseRate || 0, mile: isMileMethod(src), value: methodValue(src), src: true };
+    }
     const st = { pid: p.id, label: p.label, rate: p.rate, mile: !!p.mile };
     if (p.value != null && p.value !== '') st.value = p.value;
     return st;
+  }
+  function partRateText(p) {
+    const st = stepFromPart(p);
+    if (st.missing) return '元の支払い方法が見つかりません';
+    const lo = st.rateLo != null ? st.rateLo : st.rate;
+    const txt = (lo !== st.rate ? `${trimPct(lo)}〜` : '') + `${trimPct(Math.abs(st.rate))}%${st.mile ? '（マイル）' : ''}`;
+    return (st.src ? '元の率 ' : (st.rate < 0 ? '−' : '＋')) + txt;
   }
   function methodSteps(m) {
     const out = (m.chargeSteps || []).slice();
@@ -1515,6 +1539,19 @@
   async function seedParts() {
     await seedPartsInner();
     linkLegacyEnds();
+    adoptSrcRates();
+  }
+  // v1.23へ1回だけ：元の支払い方法と同じ率・単位で登録していたつながりは「元の還元率を使う」に
+  function adoptSrcRates() {
+    try { if (localStorage.getItem('doreharai.srcRateMigrated')) return; } catch (e) { return; }
+    let changed = false;
+    for (const p of chargeParts) {
+      const src = srcMethod(p);
+      if (!src || p.useSrc != null || (p.value != null && p.value !== '')) continue;
+      if (Math.abs((p.rate || 0) - (src.baseRate || 0)) < 1e-9 && !!p.mile === isMileMethod(src) && (src.value == null || src.value === '')) { p.useSrc = true; changed = true; }
+    }
+    if (changed) saveParts();
+    try { localStorage.setItem('doreharai.srcRateMigrated', '1'); } catch (e) {}
   }
   async function seedPartsInner() {
     if (partsSeeded) { migrateParts(); return; }
@@ -1581,10 +1618,23 @@
     const parts = sortedParts();
     el.innerHTML = parts.map((p) => {
       const n = partUsers(p.id).length;
-      return `<div class="rule-row part-row" data-part="${p.id}"><span class="rule-tag">${esc(p.label || 'チャージ')}</span><span class="rule-desc${p.rate < 0 ? ' neg' : ''}">${p.rate < 0 ? '−' : '＋'}${trimPct(Math.abs(p.rate))}%${p.mile ? '（マイル）' : ''}<span class="part-link">${n ? n + '件で使用' : '未使用'}</span></span><span class="chev">›</span></div>`;
+      return `<div class="rule-row part-row" data-part="${p.id}"><span class="rule-tag">${esc(p.label || 'チャージ')}</span><span class="rule-desc${!p.useSrc && p.rate < 0 ? ' neg' : ''}">${esc(partRateText(p))}<span class="part-link">${n ? n + '件で使用' : '未使用'}</span></span><span class="chev">›</span></div>`;
     }).join('');
   }
-  let partEdit = null, ptUnit = 'pt', ptSign = 1, partCb = null;
+  let partEdit = null, ptUnit = 'pt', ptSign = 1, partCb = null, ptUseSrc = true;
+  function setPtSrc(v) { ptUseSrc = v; [...$('#ptSrcSeg').children].forEach((b) => b.classList.toggle('on', (b.dataset.src === '1') === v)); syncPtSrc(); }
+  function syncPtSrc() {
+    const from = endValue('#ptFrom', '#ptFromNew');
+    const src = from ? state.methods.find((m) => (m.name || '').trim() === from) : null;
+    $('#ptSrcWrap').style.display = src ? 'block' : 'none';
+    const use = !!src && ptUseSrc;
+    $('#ptOwn').style.display = use ? 'none' : 'block';
+    $('#ptSrcHint').textContent = src ? `${src.name}の基本還元率 ${fmtRange(src.baseRate || 0, rateMax(src)).replace(/<[^>]+>/g, '')}（${unitLabel(src)}）を使います` : '';
+    $('#ptSrcHint').style.display = use ? 'block' : 'none';
+  }
+  $('#ptSrcSeg').addEventListener('click', (e) => { const b = e.target.closest('[data-src]'); if (b) setPtSrc(b.dataset.src === '1'); });
+  $('#ptFrom').addEventListener('change', syncPtSrc);
+  $('#ptFromNew').addEventListener('input', syncPtSrc);
   function fillEnd(sel, inp, val) {
     const names = endNames();
     $(sel).innerHTML = '<option value="" disabled>選ぶ</option>' + names.map((n) => `<option>${esc(n)}</option>`).join('') + '<option value="__new">＋ 新しく入力</option>';
@@ -1609,6 +1659,7 @@
     $('#ptRate').value = p ? String(Math.abs(p.rate)) : '';
     setPtUnit(p && p.mile ? 'mile' : 'pt');
     setPtSign(p && p.rate < 0 ? -1 : 1);
+    setPtSrc(p ? !!p.useSrc : true);
     const users = p ? partUsers(p.id) : [];
     $('#ptUsed').textContent = users.length ? `使っている支払い：${users.join('、')}` : '';
     $('#ptDel').style.display = p ? 'block' : 'none';
@@ -1622,15 +1673,22 @@
   $('#ptUnitSeg').addEventListener('click', (e) => { const b = e.target.closest('[data-unit]'); if (b) setPtUnit(b.dataset.unit); });
   $('#ptSignSeg').addEventListener('click', (e) => { const b = e.target.closest('[data-sign]'); if (b) setPtSign(Number(b.dataset.sign)); });
   $('#ptSave').addEventListener('click', async () => {
-    let rate = parseFloat(String($('#ptRate').value).replace(/[−ー－]/g, '-'));
-    if (isNaN(rate) || rate === 0) { uiToast('還元率を入れてください'); return; }
-    rate = Math.abs(rate) * (ptSign === -1 || rate < 0 ? -1 : 1);
     const from = endValue('#ptFrom', '#ptFromNew'), to = endValue('#ptTo', '#ptToNew');
     if (!from || !to) { uiToast('元と先を選んでください'); return; }
+    if (from === to) { uiToast('元と先が同じです'); return; }
+    const useSrc = ptUseSrc && state.methods.some((m) => (m.name || '').trim() === from);
+    const old = partEdit ? chargeParts.find((x) => x.id === partEdit) : null;
+    let rate = old ? old.rate : 0;
+    if (!useSrc) {
+      rate = parseFloat(String($('#ptRate').value).replace(/[−ー－]/g, '-'));
+      if (isNaN(rate) || rate === 0) { uiToast('還元率を入れてください'); return; }
+      rate = Math.abs(rate) * (ptSign === -1 || rate < 0 ? -1 : 1);
+    }
+    const mile = useSrc && old ? !!old.mile : ptUnit === 'mile';
     const label = `${from}→${to}`;
-    let p = partEdit ? chargeParts.find((x) => x.id === partEdit) : null;
-    if (p) Object.assign(p, { from, to, label, rate, mile: ptUnit === 'mile', updatedAt: Date.now() });
-    else { p = { id: uid(), from, to, label, rate, mile: ptUnit === 'mile', updatedAt: Date.now() }; chargeParts.push(p); }
+    let p = old;
+    if (p) Object.assign(p, { from, to, label, rate, mile, useSrc, updatedAt: Date.now() });
+    else { p = { id: uid(), from, to, label, rate, mile, useSrc, updatedAt: Date.now() }; chargeParts.push(p); }
     saveParts();
     if (partEdit) await syncPartToMethods(p, false);
     const cb = partCb; partCb = null;
