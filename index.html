@@ -225,6 +225,8 @@
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%238e8e93' stroke-width='1.8' stroke-linecap='round'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 12px center; padding-right: 32px; }
   .part-link { font-size: 11px; color: var(--secondary); margin-left: 4px; white-space: nowrap; }
   .part-row { cursor: pointer; }
+  .pt-arrow { text-align: center; color: var(--secondary); font-size: 16px; margin: -4px 0 4px; }
+  .pt-end .sh-field { margin-top: -2px; }
   .part-row .rule-desc { flex: 1; }
   .part-row .chev { color: var(--secondary); font-size: 15px; }
   .re-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
@@ -641,7 +643,17 @@
 </div>
 <div class="sh" id="partSheet">
   <div class="sh-head"><h2 id="partTitle">チャージの素材</h2><button class="sh-x" id="partSheetX">✕</button></div>
-  <input class="sh-field" id="ptLabel" placeholder="例：JALカード→ANA Pay" autocomplete="off" autocorrect="off" spellcheck="false" />
+  <div class="pt-end">
+    <div class="re-label">元（チャージに使うもの）</div>
+    <select id="ptFrom" class="ce-pick"></select>
+    <input class="sh-field" id="ptFromNew" placeholder="例：JALカード" autocomplete="off" autocorrect="off" spellcheck="false" style="display:none" />
+  </div>
+  <div class="pt-arrow">↓</div>
+  <div class="pt-end">
+    <div class="re-label">先（チャージされるもの）</div>
+    <select id="ptTo" class="ce-pick"></select>
+    <input class="sh-field" id="ptToNew" placeholder="例：ANA Pay" autocomplete="off" autocorrect="off" spellcheck="false" style="display:none" />
+  </div>
   <div class="segment" id="ptUnitSeg">
     <button type="button" data-unit="pt" class="on">ポイント（1円）</button>
     <button type="button" data-unit="mile">マイル（設定値）</button>
@@ -711,7 +723,7 @@
   }
 
   // ---------- バージョン ----------
-  const APP_VERSION = '1.19.0';
+  const APP_VERSION = '1.20.0';
   function renderVersionLabel() {
     const el = document.getElementById('versionLabel');
     if (el) el.textContent = 'v' + APP_VERSION;
@@ -1092,18 +1104,22 @@
     setCeUnit('pt');
     setCeSign(1);
     updateCeAddState();
+    $('#ceManual').style.display = 'none';
+    fillCePick(null);
+  }
+  function fillCePick(selId) {
     const parts = sortedParts();
-    $('#cePickWrap').style.display = parts.length ? 'block' : 'none';
+    $('#cePickWrap').style.display = 'block';
     $('#cePick').innerHTML = parts.map((c) => `<option value="${c.id}">${esc(stepLabel(c))}</option>`).join('')
-      + '<option value="">＋ 新しく入力する</option>';
-    $('#cePick').value = parts.length ? parts[0].id : '';
-    syncCePick();
-    if (!parts.length) setTimeout(() => $('#ceLabel').focus(), 60);
+      + '<option value="">＋ 新しい素材を作る</option>';
+    $('#cePick').value = selId || (parts.length ? parts[0].id : '');
+    $('#ceAddBtn').disabled = !$('#cePick').value;
   }
   function syncCePick() {
-    const picked = !!$('#cePick').value;
-    $('#ceManual').style.display = picked ? 'none' : 'block';
-    if (picked) $('#ceAddBtn').disabled = false; else updateCeAddState();
+    if ($('#cePick').value) { $('#ceAddBtn').disabled = false; return; }
+    // 新しい素材は素材のシートで作り、できたらこの選択肢にする
+    $('#ceAddBtn').disabled = true;
+    openPartSheet(null, (p) => fillCePick(p.id));
   }
   function stepLabel(c) {
     return `${c.label || 'チャージ'}　${c.rate < 0 ? '−' : '＋'}${trimPct(Math.abs(c.rate))}%${c.mile ? '（マイル）' : ''}`;
@@ -1344,7 +1360,10 @@
     if (b) setFUnit(b.dataset.unit);
   });
 
-  $('#showChargeEditorBtn').addEventListener('click', showChargeEditor);
+  $('#showChargeEditorBtn').addEventListener('click', () => {
+    if (!chargeParts.length) { openPartSheet(null, (p) => { showChargeEditor(); fillCePick(p.id); }); return; }
+    showChargeEditor();
+  });
   $('#routeTabs').addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b) return;
     hideChargeEditor();
@@ -1362,7 +1381,7 @@
     state.draftRoutes.splice(state.routeIdx, 1); selectRoute(0); renderDraftCharges();
   });
   $('#ceCancelBtn').addEventListener('click', hideChargeEditor);
-  $('#cePick').addEventListener('change', () => { syncCePick(); if (!$('#cePick').value) setTimeout(() => $('#ceLabel').focus(), 60); });
+  $('#cePick').addEventListener('change', syncCePick);
 
   // ---------- チャージの素材 ----------
   // localStorage に { parts: [{ id, label, rate, mile, value?, updatedAt }] }。支払いのチャージ段は pid で素材につながる
@@ -1370,6 +1389,23 @@
   let chargeParts = [];
   let partsSeeded = false;
   try { const d = JSON.parse(localStorage.getItem(PARTS_KEY)); if (d && Array.isArray(d.parts)) { chargeParts = d.parts; partsSeeded = true; } } catch (e) {}
+  // 素材は「元→先」。以前の名前だけの素材は「→」で分けて元と先にする
+  function splitEnds(label) {
+    const m = String(label || '').split(/\s*(?:→|->|⇒)\s*/);
+    return m.length >= 2 ? { from: m[0], to: m.slice(1).join('→') } : { from: String(label || ''), to: '' };
+  }
+  function partLabel(p) { return p.from && p.to ? `${p.from}→${p.to}` : (p.from || p.to || p.label || ''); }
+  function migrateParts() {
+    let changed = false;
+    chargeParts.forEach((p) => { if (p.from == null && p.to == null) { Object.assign(p, splitEnds(p.label)); changed = true; } });
+    if (changed) saveParts();
+  }
+  function endNames() {
+    const set = new Set();
+    chargeParts.forEach((p) => { if (p.from) set.add(p.from); if (p.to) set.add(p.to); });
+    state.methods.forEach((m) => { if (m.name) set.add(m.name); });
+    return [...set].sort((a, b) => a.localeCompare(b, 'ja'));
+  }
   function saveParts() { try { localStorage.setItem(PARTS_KEY, JSON.stringify({ parts: chargeParts })); } catch (e) {} }
   function sortedParts() { return [...chargeParts].sort((a, b) => (a.label || '').localeCompare(b.label || '', 'ja')); }
   function stepFromPart(p) {
@@ -1384,7 +1420,7 @@
   }
   // 以前に登録していたチャージ段から、最初の1回だけ素材を作ってつなぐ
   async function seedParts() {
-    if (partsSeeded) return;
+    if (partsSeeded) { migrateParts(); return; }
     const keyOf = (c) => [(c.label || '').trim(), c.rate, !!c.mile, c.value == null ? '' : c.value].join('|');
     const byKey = new Map();
     for (const m of state.methods) {
@@ -1404,6 +1440,7 @@
     chargeParts = [...byKey.values()];
     partsSeeded = true;
     saveParts();
+    migrateParts();
   }
   // 素材を直したら、つながっているすべての支払いの段を書きかえる
   async function syncPartToMethods(p, remove) {
@@ -1427,14 +1464,27 @@
       return `<div class="rule-row part-row" data-part="${p.id}"><span class="rule-tag">${esc(p.label || 'チャージ')}</span><span class="rule-desc${p.rate < 0 ? ' neg' : ''}">${p.rate < 0 ? '−' : '＋'}${trimPct(Math.abs(p.rate))}%${p.mile ? '（マイル）' : ''}<span class="part-link">${n ? n + '件で使用' : '未使用'}</span></span><span class="chev">›</span></div>`;
     }).join('');
   }
-  let partEdit = null, ptUnit = 'pt', ptSign = 1;
+  let partEdit = null, ptUnit = 'pt', ptSign = 1, partCb = null;
+  function fillEnd(sel, inp, val) {
+    const names = endNames();
+    $(sel).innerHTML = '<option value="" disabled>選ぶ</option>' + names.map((n) => `<option>${esc(n)}</option>`).join('') + '<option value="__new">＋ 新しく入力</option>';
+    $(sel).value = val && names.includes(val) ? val : (names.length ? '' : '__new');
+    $(inp).value = '';
+    $(inp).style.display = $(sel).value === '__new' ? 'block' : 'none';
+  }
+  function endValue(sel, inp) { return $(sel).value === '__new' ? $(inp).value.trim() : ($(sel).value || ''); }
+  [['#ptFrom', '#ptFromNew'], ['#ptTo', '#ptToNew']].forEach(([sel, inp]) => {
+    $(sel).addEventListener('change', () => { const nw = $(sel).value === '__new'; $(inp).style.display = nw ? 'block' : 'none'; if (nw) setTimeout(() => $(inp).focus(), 60); });
+  });
   function setPtUnit(u) { ptUnit = u; [...$('#ptUnitSeg').children].forEach((b) => b.classList.toggle('on', b.dataset.unit === u)); }
   function setPtSign(v) { ptSign = v; [...$('#ptSignSeg').children].forEach((b) => b.classList.toggle('on', Number(b.dataset.sign) === v)); }
-  function openPartSheet(id) {
+  function openPartSheet(id, cb) {
     const p = id ? chargeParts.find((x) => x.id === id) : null;
     partEdit = p ? p.id : null;
+    partCb = cb || null;
     $('#partTitle').textContent = p ? '素材を編集' : '素材を追加';
-    $('#ptLabel').value = p ? p.label : '';
+    fillEnd('#ptFrom', '#ptFromNew', p && p.from);
+    fillEnd('#ptTo', '#ptToNew', p && p.to);
     $('#ptRate').value = p ? String(Math.abs(p.rate)) : '';
     setPtUnit(p && p.mile ? 'mile' : 'pt');
     setPtSign(p && p.rate < 0 ? -1 : 1);
@@ -1445,20 +1495,26 @@
   }
   $('#partList').addEventListener('click', (e) => { const r = e.target.closest('[data-part]'); if (r) openPartSheet(r.dataset.part); });
   $('#addPartBtn').addEventListener('click', () => openPartSheet(null));
-  $('#partSheetX').addEventListener('click', closeSh);
+  $('#partSheetX').addEventListener('click', () => { closeSh(); partCbCancel(); });
+  $('#shBg').addEventListener('click', partCbCancel);
+  function partCbCancel() { if (!partCb) return; partCb = null; if ($('#chargeEditor').style.display === 'block') fillCePick(null); }
   $('#ptUnitSeg').addEventListener('click', (e) => { const b = e.target.closest('[data-unit]'); if (b) setPtUnit(b.dataset.unit); });
   $('#ptSignSeg').addEventListener('click', (e) => { const b = e.target.closest('[data-sign]'); if (b) setPtSign(Number(b.dataset.sign)); });
   $('#ptSave').addEventListener('click', async () => {
     let rate = parseFloat(String($('#ptRate').value).replace(/[−ー－]/g, '-'));
     if (isNaN(rate) || rate === 0) { uiToast('還元率を入れてください'); return; }
     rate = Math.abs(rate) * (ptSign === -1 || rate < 0 ? -1 : 1);
-    const label = $('#ptLabel').value.trim();
+    const from = endValue('#ptFrom', '#ptFromNew'), to = endValue('#ptTo', '#ptToNew');
+    if (!from || !to) { uiToast('元と先を選んでください'); return; }
+    const label = `${from}→${to}`;
     let p = partEdit ? chargeParts.find((x) => x.id === partEdit) : null;
-    if (p) Object.assign(p, { label, rate, mile: ptUnit === 'mile', updatedAt: Date.now() });
-    else { p = { id: uid(), label, rate, mile: ptUnit === 'mile', updatedAt: Date.now() }; chargeParts.push(p); }
+    if (p) Object.assign(p, { from, to, label, rate, mile: ptUnit === 'mile', updatedAt: Date.now() });
+    else { p = { id: uid(), from, to, label, rate, mile: ptUnit === 'mile', updatedAt: Date.now() }; chargeParts.push(p); }
     saveParts();
     if (partEdit) await syncPartToMethods(p, false);
+    const cb = partCb; partCb = null;
     closeSh(); renderParts(); renderMethods();
+    if (cb) cb(p);
   });
   $('#ptDel').addEventListener('click', async () => {
     const p = chargeParts.find((x) => x.id === partEdit); if (!p) return;
