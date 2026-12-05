@@ -221,6 +221,8 @@
   /* ルール追加インライン */
   .rule-editor { padding: 12px 14px; border-top: 0.5px solid var(--sep); background: rgba(60,60,67,0.03); }
   .rule-editor .re-label { font-size: 12px; color: var(--secondary); margin-bottom: 6px; font-weight: 500; }
+  .ce-pick { width: 100%; border: 1px solid var(--sep); border-radius: 10px; padding: 9px 12px; font-family: inherit; font-size: 15px; background: var(--card); color: var(--ink); margin-bottom: 10px; -webkit-appearance: none; appearance: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%238e8e93' stroke-width='1.8' stroke-linecap='round'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 12px center; padding-right: 32px; }
   .re-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
   .re-chips .chip { font-size: 13px; padding: 6px 12px; }
   .rule-editor input[type="text"] {
@@ -521,6 +523,10 @@
         </div>
         <div id="chargeList"></div>
         <div class="rule-editor" id="chargeEditor" style="display:none;">
+          <div id="cePickWrap">
+            <div class="re-label">登録済みから選ぶ</div>
+            <select id="cePick" class="ce-pick"></select>
+          </div>
           <div class="re-label">ルート名</div>
           <input type="text" id="ceLabel" placeholder="例: JALカード→ANA Pay" />
           <div class="re-label">単位</div>
@@ -673,7 +679,7 @@
   }
 
   // ---------- バージョン ----------
-  const APP_VERSION = '1.17.0';
+  const APP_VERSION = '1.18.0';
   function renderVersionLabel() {
     const el = document.getElementById('versionLabel');
     if (el) el.textContent = 'v' + APP_VERSION;
@@ -1054,7 +1060,27 @@
     setCeUnit('pt');
     setCeSign(1);
     updateCeAddState();
-    setTimeout(() => $('#ceLabel').focus(), 60);
+    state.cePicked = null;
+    state.knownSteps = knownChargeSteps();
+    $('#cePickWrap').style.display = state.knownSteps.length ? 'block' : 'none';
+    $('#cePick').innerHTML = '<option value="">新しく入力する</option>'
+      + state.knownSteps.map((c, i) => `<option value="${i}">${esc(stepLabel(c))}</option>`).join('');
+    if (!state.knownSteps.length) setTimeout(() => $('#ceLabel').focus(), 60);
+  }
+  // ほかの決済（と編集中のルート）に登録済みのチャージ段。名前・率・単位が同じものは1つにまとめる
+  function knownChargeSteps() {
+    const seen = new Map();
+    const add = (c) => {
+      if (!c || !c.rate) return;
+      const key = [(c.label || '').trim(), c.rate, !!c.mile, c.value == null ? '' : c.value].join('|');
+      if (!seen.has(key)) seen.set(key, { label: (c.label || '').trim(), rate: c.rate, mile: !!c.mile, ...(c.value != null && c.value !== '' ? { value: c.value } : {}) });
+    };
+    state.methods.forEach((m) => getRoutes(m).forEach((rt) => (rt.steps || []).forEach(add)));
+    state.draftRoutes.forEach((rt) => rt.steps.forEach(add));
+    return [...seen.values()].sort((a, b) => a.label.localeCompare(b.label, 'ja'));
+  }
+  function stepLabel(c) {
+    return `${c.label || 'チャージ'}　${c.rate < 0 ? '−' : '＋'}${trimPct(Math.abs(c.rate))}%${c.mile ? '（マイル）' : ''}`;
   }
   function hideChargeEditor() {
     $('#chargeEditor').style.display = 'none';
@@ -1303,6 +1329,16 @@
     state.draftRoutes.splice(state.routeIdx, 1); selectRoute(0); renderDraftCharges();
   });
   $('#ceCancelBtn').addEventListener('click', hideChargeEditor);
+  $('#cePick').addEventListener('change', () => {
+    const c = state.knownSteps[+$('#cePick').value];
+    state.cePicked = c || null;
+    if (!c) { $('#ceLabel').value = ''; $('#ceRate').value = ''; setCeUnit('pt'); setCeSign(1); updateCeAddState(); return; }
+    $('#ceLabel').value = c.label;
+    $('#ceRate').value = String(Math.abs(c.rate));
+    setCeUnit(c.mile ? 'mile' : 'pt');
+    setCeSign(c.rate < 0 ? -1 : 1);
+    updateCeAddState();
+  });
   $('#ceRate').addEventListener('input', updateCeAddState);
   $('#ceUnitSeg').addEventListener('click', (e) => {
     const b = e.target.closest('button');
@@ -1315,7 +1351,10 @@
     // 「−」を選んだときはマイナスで保存（入力欄にマイナスを打っていてもそのまま）
     rate = Math.abs(rate) * (state.ceSign === -1 || rate < 0 ? -1 : 1);
     if (rate === 0) return;
-    state.draftCharges.push({ label: $('#ceLabel').value.trim(), rate, mile: state.ceUnit === 'mile' });
+    const step = { label: $('#ceLabel').value.trim(), rate, mile: state.ceUnit === 'mile' };
+    const pk = state.cePicked;   // 選んだものをそのまま使うときは、価値の上書きも引き継ぐ
+    if (pk && pk.value != null && pk.label === step.label && pk.rate === rate && pk.mile === step.mile) step.value = pk.value;
+    state.draftCharges.push(step);
     renderRouteTabs();
     renderDraftCharges();
     hideChargeEditor();
