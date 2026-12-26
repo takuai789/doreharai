@@ -318,6 +318,21 @@
   .mk.x { color: #E5484D; }
   .mk.u { font-size: 13px; color: rgba(60,60,67,.22); }
   .mx-hint { font-size: 12px; color: var(--secondary); margin: 8px 6px 0; line-height: 1.6; }
+  /* 高還元のお店 */
+  .hi-how { background: var(--card); border-radius: 14px; padding: 2px 14px; margin-bottom: 10px; }
+  .hi-how div { padding: 10px 0; font-size: 13px; line-height: 1.55; } .hi-how div + div { border-top: .5px solid var(--sep); }
+  .hi-how b { display: block; font-size: 14px; } .hi-how b em { font-style: normal; color: var(--green); margin-left: 6px; }
+  .hi-how small { display: block; font-size: 12px; color: var(--secondary); }
+  .hi { background: var(--card); border-radius: 14px; overflow: hidden; }
+  .hi-r { display: grid; grid-template-columns: minmax(0, 1fr) 62px 62px; align-items: center; border-top: .5px solid var(--sep); min-height: 46px; }
+  .hi-r.h { border-top: 0; min-height: 0; } .hi-r.h span { padding: 10px 12px; font-size: 12px; font-weight: 600; color: var(--secondary); }
+  .hi-r.h button { align-self: stretch; border: 0; background: none; font-family: inherit; font-size: 11.5px; font-weight: 700; color: var(--secondary); padding: 8px 0; line-height: 1.3; cursor: pointer; }
+  .hi-r.h button.on { color: var(--green); background: var(--green-soft); }
+  .hi-c { background: rgba(118,118,128,.08); border-top: .5px solid var(--sep); padding: 5px 12px; font-size: 12px; font-weight: 700; color: var(--secondary); }
+  .hi-n { padding: 8px 4px 8px 12px; font-size: 14.5px; font-weight: 600; line-height: 1.4; }
+  .hi-n small { display: block; font-size: 11.5px; font-weight: 500; color: var(--secondary); line-height: 1.5; text-wrap: pretty; }
+  .hi-m { text-align: center; font-size: 19px; font-weight: 700; color: rgba(60,60,67,.22); } .hi-m.o { color: var(--green); } .hi-m.d { color: #B26B00; font-size: 17px; }
+  .hi-link { color: var(--blue); text-decoration: none; font-weight: 600; }
   /* ATM手数料 */
   .fee-btn { width: 56px; height: 46px; border: 0; background: none; cursor: pointer; font-family: inherit; position: relative; }
   .fee { font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
@@ -437,10 +452,12 @@
       </button>
     </div>
     <div class="scroll">
+      <div class="atm-seg" id="shopSeg"><button data-mode="ox">○×の表</button><button data-mode="hi">高還元のお店</button></div>
       <div class="shop-search"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="rgba(60,60,67,.5)" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input id="shopQ" type="search" placeholder="お店をさがす" autocomplete="off" autocorrect="off" spellcheck="false" /></div>
       <div class="mx-filter" id="mxFilter" style="display:none"></div>
+      <div id="hiArea" style="display:none"></div>
       <div id="mxArea"></div>
-      <div class="mx-hint">マスを押すと「？（未確認）→ ○ → ×」の順に切り替わります。決済の名前を押すと、それが使えるお店だけに絞れます。お店の名前を押すと、まとめて入力・メモ・削除ができます。</div>
+      <div class="mx-hint" id="mxHint">マスを押すと「？（未確認）→ ○ → ×」の順に切り替わります。決済の名前を押すと、それが使えるお店だけに絞れます。お店の名前を押すと、まとめて入力・メモ・削除ができます。</div>
     </div>
   </div>
 
@@ -764,7 +781,7 @@
   }
 
   // ---------- バージョン ----------
-  const APP_VERSION = '1.24.0';
+  const APP_VERSION = '1.25.0';
   function renderVersionLabel() {
     const el = document.getElementById('versionLabel');
     if (el) el.textContent = 'v' + APP_VERSION;
@@ -1799,7 +1816,86 @@
   const visibleSvcs = () => shopData.services.filter((s) => !s.hidden);
   const escH = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const MK = { o: '○', x: '×', '': '？' };
+  // ---------- 高還元のお店（三井住友カード・三菱UFJカード） ----------
+  // 公式ページの対象店を書き写した固定の一覧。見直したら HI_DATE も直す。
+  // [店名, 三井住友, 三菱UFJ, ふくまれる店など, 三井住友の注意, 三菱UFJの注意, 三井住友の終わりの日]  印：o=対象 d=使い方が限られる ''=対象外
+  const HI_DATE = '2026年12月27日';
+  const HI = [
+    ['コンビニ・自販機', [
+      ['セブン-イレブン', 'o', 'o'],
+      ['ローソン', 'o', 'o', 'ナチュラルローソン・ストア100も', 'スリーエフも対象', '駅やGSの店は対象外'],
+      ['セイコーマート', 'o', '', 'タイエー・ハマナスクラブ・ハセガワストアも'],
+      ['ポプラ', 'o', '', '生活彩家も'],
+      ['ミニストップ', 'o', '', '', '2027年1月31日まで', '', '2027-01-31'],
+      ['コカ・コーラの自販機', '', 'o', '', '', 'タッチ決済かCoke ON Payなどで。Coke ONでのApple Payは対象外'],
+    ]],
+    ['ハンバーガー・チキン', [
+      ['マクドナルド', 'o', ''], ['モスバーガー', 'o', '', 'モスバーガー&カフェも'], ['ケンタッキーフライドチキン', 'o', ''], ['フレッシュネスバーガー', 'o', ''],
+      ['ゼッテリア', '', 'o', '', '', '公式アプリの注文も対象'],
+    ]],
+    ['牛丼・定食', [
+      ['吉野家', 'o', ''], ['すき家', 'o', ''],
+      ['松屋', '', 'o', '松のや・マイカリー食堂も', '', '券売機・セルフレジで。松弁ネットなどはカード払いで'],
+      ['餃子の王将', 'd', '', '', '持ち帰りネット予約の事前決済だけ'],
+    ]],
+    ['ファミレス', [
+      ['サイゼリヤ', 'o', ''], ['ガスト', 'o', '', 'ステーキガストも'], ['バーミヤン', 'o', ''], ['しゃぶ葉', 'o', ''], ['ジョナサン', 'o', ''], ['夢庵', 'o', ''], ['ココス', 'o', ''],
+      ['ほかのすかいらーく系', 'o', '', 'から好し・むさしの森珈琲・藍屋・グラッチェガーデンズ・魚屋路・chawan・La Ohana・とんから亭・ゆめあん食堂・八郎そば・三〇三'],
+    ]],
+    ['すし・ピザ', [
+      ['はま寿司', 'o', ''], ['かっぱ寿司', 'o', ''],
+      ['スシロー', '', 'o', '', '', '持ち帰りネット注文も対象。出前は対象外'],
+      ['くら寿司', '', 'o', '', '', 'ネットの事前決済・持ち帰りアプリ・出前は対象外'],
+      ['ピザハット', '', 'd', '', '', '公式サイト・公式アプリの注文だけ'],
+    ]],
+    ['カフェ', [
+      ['ドトールコーヒーショップ', 'o', ''], ['エクセルシオール カフェ', 'o', ''],
+      ['スターバックス', 'd', 'd', '', 'モバイルオーダーをApple Payで払うときだけ', 'スターバックス カードへのオンライン入金だけ（Apple Payは対象外）'],
+      ['上島珈琲店', '', 'o', 'UCC Cafe Plazaも'],
+      ['カフェ・ド・クリエ', '', 'o', '', '', 'モバイルオーダーとクリエカードへの入金は対象外'],
+    ]],
+    ['スーパー', [
+      ['オーケー', '', 'o'], ['オオゼキ', '', 'o'], ['東武ストア', '', 'o'], ['東急ストア', '', 'o', 'プレッセ・フードステーションも'], ['肉のハナマサ', '', 'o'],
+      ['ジャパンミート', '', 'o', 'MEATMeet・パワーマートも'], ['スーパー三和', '', 'o'], ['フードワン', '', 'o'], ['フードストアあおき', '', 'o'],
+      ['アオキスーパー', '', 'o'], ['フィール', '', 'o'], ['ヤマナカ', '', 'o', 'フランテ・フランテロゼも'], ['近商ストア', '', 'o', 'ハーベス・Pochetteも'],
+      ['サンリブ', '', 'o', 'マルショク・リブホール・サンク・サンリブBUONOも'], ['スーパー魚長', '', 'o', '生鮮げんき市場・生鮮乃木市場も'],
+    ]],
+    ['くらし', [
+      ['アカチャンホンポ', '', 'o', 'オンラインショップも', '', 'QUICPayは対象外'],
+      ['カーブス', '', 'd', '', '', '入会金・月会費だけ'],
+    ]],
+  ];
+  // よく使う略称・読みでもさがせるように
+  const HI_YOMI = { 'ローソン': 'ローソンストア100 ローソンスリーエフ', 'セブン-イレブン': 'セブンイレブン', 'マクドナルド': 'マック マクド', 'モスバーガー': 'モス', 'ケンタッキーフライドチキン': 'ケンタ KFC', '吉野家': 'よしのや', 'すき家': 'すきや', '松屋': 'まつや まつのや 松弁', '餃子の王将': 'ぎょうざのおうしょう', 'しゃぶ葉': 'しゃぶよう', '夢庵': 'ゆめあん', 'ほかのすかいらーく系': 'からよし 藍屋 あいや ととやみち', 'はま寿司': 'はまずし', 'かっぱ寿司': 'かっぱずし', 'くら寿司': 'くらずし', 'スターバックス': 'スタバ', '上島珈琲店': 'うえしまコーヒー', 'オーケー': 'OK', '東武ストア': 'とうぶ', '東急ストア': 'とうきゅう', '肉のハナマサ': 'にくのはなまさ', 'スーパー三和': 'さんわ', '近商ストア': 'きんしょう', 'スーパー魚長': 'うおちょう', 'アカチャンホンポ': '赤ちゃん本舗', 'コカ・コーラの自販機': 'コーク じはんき' };
+  const SMODE_KEY = 'doreharai.shopMode';
+  let shopMode = null, hiCol = null; try { shopMode = localStorage.getItem(SMODE_KEY); } catch (e) {}
+  if (shopMode !== 'ox' && shopMode !== 'hi') shopMode = shopData.shops.length ? 'ox' : 'hi';
+  // ひらがな・カタカナ、全角・半角、記号のちがいを気にせずさがす
+  const hiKey = (s) => s.normalize('NFKC').toLowerCase().replace(/[ぁ-ゖ]/g, (c) => String.fromCharCode(c.charCodeAt(0) + 96)).replace(/[\s・\-‐ー]/g, '');
+  function renderHi() {
+    const d = new Date(), t = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'), q = hiKey($('#shopQ').value || '');
+    const mk = (v) => '<span class="hi-m ' + v + '">' + (v === 'o' ? '○' : v === 'd' ? '△' : '–') + '</span>';
+    let body = '', n = 0;
+    HI.forEach(([cat, list]) => {
+      const rows = list.filter((x) => !(x[6] && t > x[6]) && (hiCol === null || x[1 + hiCol]) && (!q || hiKey([x[0], x[3], HI_YOMI[x[0]]].filter(Boolean).join('|')).includes(q)));
+      if (!rows.length) return; n += rows.length;
+      body += '<div class="hi-c">' + cat + '</div>' + rows.map((x) => '<div class="hi-r"><div class="hi-n">' + escH(x[0]) + [x[3], hiCol !== 1 && x[4] && '三井住友：' + x[4], hiCol !== 0 && x[5] && '三菱UFJ：' + x[5]].filter(Boolean).map((y) => '<small>' + escH(y) + '</small>').join('') + '</div>' + mk(x[1]) + mk(x[2]) + '</div>').join('');
+    });
+    const H = (i, l) => '<button data-hi="' + i + '" class="' + (hiCol === i ? 'on' : '') + '" aria-pressed="' + (hiCol === i) + '">' + l + '</button>';
+    $('#hiArea').innerHTML = '<div class="hi-how">' +
+      '<div><b>三井住友カード<em>7%</em></b>スマホのタッチ決済かモバイルオーダーで払う<small>カードのタッチ・差し込み・iDは対象外</small></div>' +
+      '<div><b>三菱UFJカード<em>7%</em></b>カード（タッチ・差し込み）かQUICPayで払う<small>スマホのタッチ決済は対象外。アプリで事前にエントリー。毎月16日〜翌15日で5万円まで</small></div></div>' +
+      '<div class="hi"><div class="hi-r h"><span>' + n + '件</span>' + H(0, '三井<br>住友') + H(1, '三菱<br>UFJ') + '</div>' + (body || '<div class="empty" style="padding:28px 12px">高還元の対象には見つかりません。</div>') + '</div>' +
+      '<div class="mx-hint">△は使い方が限られるお店です。カードの名前を押すと、そのカードのお店だけになります。商業施設の中など、対象にならない店舗もあります。三井住友カードのたばこの購入分は、2027年2月1日から対象外です。<br>' + HI_DATE + 'に公式ページで確認した内容です。最新は <a class="hi-link" target="_blank" rel="noopener" href="https://www.smbc-card.com/mem/cardinfo/cardinfo9001629.jsp">三井住友カード</a>・<a class="hi-link" target="_blank" rel="noopener" href="https://www.cr.mufg.jp/mufgcard/point/global/save/convenience_store/index.html">三菱UFJカード</a> で見られます。</div>';
+  }
+  $('#shopSeg').addEventListener('click', (e) => { const b = e.target.closest('[data-mode]'); if (!b) return; shopMode = b.dataset.mode; try { localStorage.setItem(SMODE_KEY, shopMode); } catch (err) {} renderShops(); });
+  $('#hiArea').addEventListener('click', (e) => { const b = e.target.closest('[data-hi]'); if (!b) return; hiCol = hiCol === +b.dataset.hi ? null : +b.dataset.hi; renderHi(); });
   function renderShops() {
+    const hi = shopMode === 'hi';
+    document.querySelectorAll('#shopSeg [data-mode]').forEach((b) => b.classList.toggle('on', b.dataset.mode === shopMode));
+    $('#hiArea').style.display = hi ? '' : 'none'; ['#mxArea', '#mxHint'].forEach((x) => { $(x).style.display = hi ? 'none' : ''; });
+    ['#svcBtn', '#addShopBtn'].forEach((x) => { $(x).style.visibility = hi ? 'hidden' : ''; });
+    if (hi) { $('#mxFilter').style.display = 'none'; renderHi(); return; }
     const svcs = visibleSvcs();
     const q = ($('#shopQ').value || '').trim().toLowerCase();
     let shops = shopData.shops.slice().sort((a, b) => a.name.localeCompare(b.name, 'ja'));
