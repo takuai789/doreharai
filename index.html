@@ -329,6 +329,9 @@
   .hi-r.h button { align-self: stretch; border: 0; background: none; font-family: inherit; font-size: 11.5px; font-weight: 700; color: var(--secondary); padding: 8px 0; line-height: 1.3; cursor: pointer; }
   .hi-r.h button.on { color: var(--green); background: var(--green-soft); }
   .hi-c { background: rgba(118,118,128,.08); border-top: .5px solid var(--sep); padding: 5px 12px; font-size: 12px; font-weight: 700; color: var(--secondary); }
+  .hi-r.h span .hi-pick { all: unset; margin-left: 10px; padding: 5px 11px; border-radius: 999px; background: rgba(5,150,105,.12); color: var(--green); font-size: 12px; font-weight: 700; white-space: nowrap; cursor: pointer; }
+  .hi-r.pick { cursor: pointer; } .hi-r.pick.on { background: var(--green-soft); } .hi-r.pick .hi-s.on { color: var(--green); } .hi-r.pick .hi-s.on svg { fill: var(--green); stroke: var(--green); }
+  .hi-done { position: sticky; bottom: 4px; z-index: 3; display: block; width: 100%; margin-top: 12px; border: 0; border-radius: 14px; padding: 15px; background: var(--green); color: #fff; font-family: inherit; font-size: 16px; font-weight: 700; box-shadow: 0 4px 16px rgba(0,0,0,.2); cursor: pointer; }
   .hi-c.fav { color: #8A6508; background: rgba(184,134,11,.1); }
   .hi-s { align-self: stretch; border: 0; background: none; padding: 0; display: grid; place-items: center; color: rgba(60,60,67,.3); cursor: pointer; }
   .hi-s svg { width: 21px; height: 21px; } .hi-s.on { color: #E0A100; } .hi-s.on svg { fill: currentColor; }
@@ -784,7 +787,7 @@
   }
 
   // ---------- バージョン ----------
-  const APP_VERSION = '1.26.0';
+  const APP_VERSION = '1.27.0';
   function renderVersionLabel() {
     const el = document.getElementById('versionLabel');
     if (el) el.textContent = 'v' + APP_VERSION;
@@ -1415,6 +1418,7 @@
       chargeParts: chargeParts,
       hiddenRoutes: hiddenRoutes,
       hiFavs: hiFavs,
+      hiKnown: hiKnown,
     };
     if (await bkSave('どれ払い', JSON.stringify(data, null, 2)) === 'ok') window.bkNudgeMark && bkNudgeMark();
   }
@@ -1443,6 +1447,7 @@
       }
       if (data.hiddenRoutes && typeof data.hiddenRoutes === 'object') { Object.assign(hiddenRoutes, data.hiddenRoutes); saveHidden(); }
       if (Array.isArray(data.hiFavs)) { hiFavs = [...new Set([...hiFavs, ...data.hiFavs.filter((x) => typeof x === 'string')])]; saveHiFavs(); }
+      if (Array.isArray(data.hiKnown)) { hiKnown = [...new Set([...hiKnown, ...data.hiKnown.filter((x) => typeof x === 'string')])]; saveHiKnown(); }
       await loadAll();
       renderParts();
       renderMethods();
@@ -1876,6 +1881,11 @@
   const HIFAV_KEY = 'doreharai.hiFavs.v1';
   let hiFavs = []; try { const v = JSON.parse(localStorage.getItem(HIFAV_KEY)); if (Array.isArray(v)) hiFavs = v.filter((x) => typeof x === 'string'); } catch (e) {}
   const saveHiFavs = () => { try { localStorage.setItem(HIFAV_KEY, JSON.stringify(hiFavs)); return true; } catch (e) { return false; } };
+  // 覚えたお店：localStorage に店名の配列。一覧の下にまとめる。hiPick は選んでいる最中かどうか
+  const HIKNOWN_KEY = 'doreharai.hiKnown.v1';
+  let hiPick = false, hiKnown = []; try { const v = JSON.parse(localStorage.getItem(HIKNOWN_KEY)); if (Array.isArray(v)) hiKnown = v.filter((x) => typeof x === 'string'); } catch (e) {}
+  const saveHiKnown = () => { try { localStorage.setItem(HIKNOWN_KEY, JSON.stringify(hiKnown)); return true; } catch (e) { return false; } };
+  const HI_CHK = (on) => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/>' + (on ? '<path d="M8 12.3l2.7 2.7L16 9.6" fill="none" stroke="#fff" stroke-width="2.2"/>' : '') + '</svg>';
   const HI_STAR = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 3.2l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 17l-5.4 2.9 1.1-6.1L3.2 9.6l6.1-.8z"/></svg>';
   const SMODE_KEY = 'doreharai.shopMode';
   let shopMode = null, hiCol = null; try { shopMode = localStorage.getItem(SMODE_KEY); } catch (e) {}
@@ -1887,20 +1897,30 @@
     const mk = (v) => '<span class="hi-m ' + v + '">' + (v === 'o' ? '○' : v === 'd' ? '△' : '–') + '</span>';
     let body = '', n = 0;
     const show = (x) => !(x[6] && t > x[6]) && (hiCol === null || x[1 + hiCol]) && (!q || hiKey([x[0], x[3], HI_YOMI[x[0]]].filter(Boolean).join('|')).includes(q));
-    const row = (x) => { const on = hiFavs.includes(x[0]); return '<div class="hi-r"><button class="hi-s' + (on ? ' on' : '') + '" data-fav="' + escH(x[0]) + '" aria-pressed="' + on + '" aria-label="' + escH(x[0]) + 'をお気に入り">' + HI_STAR + '</button><div class="hi-n">' + escH(x[0]) + [x[3], hiCol !== 1 && x[4] && '三井住友：' + x[4], hiCol !== 0 && x[5] && '三菱UFJ：' + x[5]].filter(Boolean).map((y) => '<small>' + escH(y) + '</small>').join('') + '</div>' + mk(x[1]) + mk(x[2]) + '</div>'; };
+    const row = (x) => { const on = hiFavs.includes(x[0]); const kn = hiKnown.includes(x[0]);
+      return (hiPick ? '<div class="hi-r pick' + (kn ? ' on' : '') + '" data-known="' + escH(x[0]) + '"><button class="hi-s' + (kn ? ' on' : '') + '" aria-pressed="' + kn + '" aria-label="' + escH(x[0]) + 'は覚えた">' + HI_CHK(kn) : '<div class="hi-r"><button class="hi-s' + (on ? ' on' : '') + '" data-fav="' + escH(x[0]) + '" aria-pressed="' + on + '" aria-label="' + escH(x[0]) + 'をお気に入り">' + HI_STAR) + '</button><div class="hi-n">' + escH(x[0]) + [x[3], hiCol !== 1 && x[4] && '三井住友：' + x[4], hiCol !== 0 && x[5] && '三菱UFJ：' + x[5]].filter(Boolean).map((y) => '<small>' + escH(y) + '</small>').join('') + '</div>' + mk(x[1]) + mk(x[2]) + '</div>'; };
     const all = HI.flatMap((c) => c[1]), favs = hiFavs.map((f) => all.find((x) => x[0] === f)).filter((x) => x && show(x));
-    HI.forEach(([cat, list]) => { const rows = list.filter(show); n += rows.length; if (rows.length) body += '<div class="hi-c">' + cat + '</div>' + rows.map(row).join(''); });
+    HI.forEach(([cat, list]) => { const sh = list.filter(show), rows = sh.filter((x) => hiPick || !hiKnown.includes(x[0])); n += sh.length; if (rows.length) body += '<div class="hi-c">' + cat + '</div>' + rows.map(row).join(''); });
+    const known = hiPick ? [] : all.filter((x) => hiKnown.includes(x[0]) && show(x));
+    if (known.length) body += '<div class="hi-c" id="hiKnown">覚えたお店</div>' + known.map(row).join('');
     // お気に入りは、もとの場所に残したまま一番上にも出す
-    if (favs.length) body = '<div id="hiFavs"><div class="hi-c fav">お気に入り</div>' + favs.map(row).join('') + '</div>' + body;
+    if (favs.length && !hiPick) body = '<div id="hiFavs"><div class="hi-c fav">お気に入り</div>' + favs.map(row).join('') + '</div>' + body;
     const H = (i, l) => '<button data-hi="' + i + '" class="' + (hiCol === i ? 'on' : '') + '" aria-pressed="' + (hiCol === i) + '">' + l + '</button>';
     $('#hiArea').innerHTML = '<div class="hi-how">' +
       '<div><b>三井住友カード<em>7%</em></b>スマホのタッチ決済かモバイルオーダーで払う<small>カードのタッチ・差し込み・iDは対象外</small></div>' +
       '<div><b>三菱UFJカード<em>7%</em></b>カード（タッチ・差し込み）かQUICPayで払う<small>スマホのタッチ決済は対象外。アプリで事前にエントリー。毎月16日〜翌15日で5万円まで</small></div></div>' +
-      '<div class="hi"><div class="hi-r h"><span>' + n + '件</span>' + H(0, '三井<br>住友') + H(1, '三菱<br>UFJ') + '</div>' + (body || '<div class="empty" style="padding:28px 12px">高還元の対象には見つかりません。</div>') + '</div>' +
-      '<div class="mx-hint">☆を押すとお気に入りになり、一番上にも出ます。△は使い方が限られるお店です。カードの名前を押すと、そのカードのお店だけになります。商業施設の中など、対象にならない店舗もあります。三井住友カードのたばこの購入分は、2027年2月1日から対象外です。<br>' + HI_DATE + 'に公式ページで確認した内容です。最新は <a class="hi-link" target="_blank" rel="noopener" href="https://www.smbc-card.com/mem/cardinfo/cardinfo9001629.jsp">三井住友カード</a>・<a class="hi-link" target="_blank" rel="noopener" href="https://www.cr.mufg.jp/mufgcard/point/global/save/convenience_store/index.html">三菱UFJカード</a> で見られます。</div>';
+      '<div class="hi"><div class="hi-r h"><span>' + n + '件<button class="hi-pick" data-pick>' + (hiPick ? '完了' : '覚えた店を選ぶ') + '</button></span>' + H(0, '三井<br>住友') + H(1, '三菱<br>UFJ') + '</div>' + (body || '<div class="empty" style="padding:28px 12px">高還元の対象には見つかりません。</div>') + '</div>' + (hiPick ? '<button class="hi-done" data-pick>完了（覚えた店 ' + hiKnown.length + '件）</button>' : '') +
+      '<div class="mx-hint">☆を押すとお気に入りになり、一番上にも出ます。覚えたお店は「覚えた店を選ぶ」から選ぶと、一覧の下にまとまります。△は使い方が限られるお店です。カードの名前を押すと、そのカードのお店だけになります。商業施設の中など、対象にならない店舗もあります。三井住友カードのたばこの購入分は、2027年2月1日から対象外です。<br>' + HI_DATE + 'に公式ページで確認した内容です。最新は <a class="hi-link" target="_blank" rel="noopener" href="https://www.smbc-card.com/mem/cardinfo/cardinfo9001629.jsp">三井住友カード</a>・<a class="hi-link" target="_blank" rel="noopener" href="https://www.cr.mufg.jp/mufgcard/point/global/save/convenience_store/index.html">三菱UFJカード</a> で見られます。</div>';
   }
-  $('#shopSeg').addEventListener('click', (e) => { const b = e.target.closest('[data-mode]'); if (!b) return; shopMode = b.dataset.mode; try { localStorage.setItem(SMODE_KEY, shopMode); } catch (err) {} renderShops(); });
+  $('#shopSeg').addEventListener('click', (e) => { const b = e.target.closest('[data-mode]'); if (!b) return; shopMode = b.dataset.mode; hiPick = false; try { localStorage.setItem(SMODE_KEY, shopMode); } catch (err) {} renderShops(); });
   $('#hiArea').addEventListener('click', (e) => {
+    if (e.target.closest('[data-pick]')) { hiPick = !hiPick; renderHi(); const box = $('#shopsView .scroll'); box.scrollTop += $('#hiArea .hi').getBoundingClientRect().top - box.getBoundingClientRect().top - 8; return; }
+    const kn = e.target.closest('[data-known]');
+    if (kn) {
+      const k = kn.dataset.known, old = hiKnown; hiKnown = old.includes(k) ? old.filter((x) => x !== k) : [...old, k];
+      if (!saveHiKnown()) { hiKnown = old; uiToast('保存できませんでした'); return; }
+      const box = $('#shopsView .scroll'), y = box.scrollTop; renderHi(); box.scrollTop = y; return;
+    }
     const f = e.target.closest('[data-fav]');
     if (f) {
       const k = f.dataset.fav, on = !hiFavs.includes(k), old = hiFavs, box = $('#shopsView .scroll'), H = () => { const x = $('#hiFavs'); return x ? x.offsetHeight : 0; };
